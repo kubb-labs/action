@@ -1,7 +1,8 @@
 import { hash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { captureCommand } from './process.js'
+import { provideTsdown } from './tsdown.js'
 
 const hostedStudioUrl = 'https://kubb.studio'
 
@@ -53,7 +54,7 @@ export type SnapshotDetails = {
  * Where to run `kubb` from: the target repository's own install when it has one, since that is
  * the Kubb version its config and plugins are built against. Falls back to `npx`, so a repository
  * with no local `@kubb/cli` still works. `@kubb/studio` is an optional peer of `@kubb/cli` that loads
- * lazily, so the `npx` fallback names both. From 5.28.6, `@kubb/studio` fetches `tsdown` itself.
+ * lazily, so the `npx` fallback names both. Either way the snapshot builds with the tsdown {@link runSnapshot} provides.
  */
 export function resolveKubbBinary(workingDirectory: string): { command: string; args: Array<string> } {
   const localBinary = join(workingDirectory, 'node_modules', '.bin', 'kubb')
@@ -90,8 +91,10 @@ export async function runSnapshot({
   const { command, args } = resolveKubbBinary(workingDirectory)
   console.info(`Kubb Studio snapshot: binary=${command}, url=${studioUrl}`)
   const overrides = [...(packageName ? ['--name', packageName] : []), ...(packageVersion ? ['--package-version', packageVersion] : [])]
+  const tsdownBin = await provideTsdown(workingDirectory)
   const stdout = await captureCommand(command, [...args, 'studio', 'snapshot', '--json', '--config', config, '--url', studioUrl, ...overrides], {
     ...process.env,
+    ...(tsdownBin && { PATH: [tsdownBin, process.env.PATH].filter(Boolean).join(delimiter) }),
     KUBB_TOKEN: token,
   })
 
