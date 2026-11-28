@@ -94,7 +94,7 @@ export async function runSnapshot({
   const tsdownBin = await provideTsdown(workingDirectory)
   const stdout = await captureCommand(command, [...args, 'studio', 'snapshot', '--json', '--config', config, '--url', studioUrl, ...overrides], {
     ...process.env,
-    ...(tsdownBin && { PATH: [tsdownBin, process.env.PATH].filter(Boolean).join(delimiter) }),
+    ...(tsdownBin && { PATH: `${tsdownBin}${delimiter}${process.env.PATH}` }),
     KUBB_TOKEN: token,
   })
 
