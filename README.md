@@ -15,7 +15,8 @@ requests because their secrets are unavailable.
 
 It runs `kubb studio snapshot`, the same command any CI can run directly (GitLab, Bitbucket,
 Jenkins, and others). This action handles the GitHub-specific parts: opening an init pull request
-when a repository has no `kubb.config.ts` yet, and posting the snapshot as a pull-request comment.
+when a repository has no `kubb.config.ts` yet, posting the snapshot as a pull-request comment, and
+providing tsdown when the repository has none.
 
 ```yaml
 name: Kubb snapshot
