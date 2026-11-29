@@ -1,5 +1,11 @@
 # @kubb-labs/action
 
+## 0.6.6
+
+### Patch Changes
+
+- 66b4770: When the project has no Kubb installed, run Kubb 5.29.0 through `npx` instead of 5.28.6.
+
 ## 0.6.5
 
 ### Patch Changes
