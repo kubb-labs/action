@@ -32,6 +32,42 @@ export type BranchSnapshotChanges = SnapshotChanges & { branch: string; baseFoun
 /**
  * Package view `kubb studio snapshot --json` prints, absolute and ready to use.
  */
+/**
+ * A Kubb diagnostic as `kubb studio snapshot --json` prints it when the run fails: its code, the catalog's title, cause,
+ * and fix, where in the spec, and the docs link.
+ */
+export type SnapshotDiagnostic = {
+  code: string
+  severity: string
+  message: string
+  title?: string
+  cause?: string
+  help?: string
+  plugin?: string
+  location?: { pointer?: string; ref?: string; file?: string; line?: number; column?: number }
+  docsUrl?: string
+}
+
+/**
+ * The diagnostics a failed `--json` run printed on stdout, or undefined when it printed none, as a CLI older than
+ * that output does. The output is the CLI's, so each one is checked before the comment uses it.
+ */
+export function parseFailureDiagnostics(stdout: string): Array<SnapshotDiagnostic> | undefined {
+  const line = stdout.trim().split('\n').at(-1)
+  if (!line?.startsWith('{')) return undefined
+  try {
+    const parsed = JSON.parse(line) as { status?: unknown; diagnostics?: unknown }
+    if (parsed.status !== 'failed' || !Array.isArray(parsed.diagnostics)) return undefined
+    const diagnostics = parsed.diagnostics.filter(
+      (diagnostic): diagnostic is SnapshotDiagnostic =>
+        typeof diagnostic === 'object' && diagnostic !== null && typeof diagnostic.code === 'string' && typeof diagnostic.message === 'string',
+    )
+    return diagnostics.length ? diagnostics : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export type SnapshotDetails = {
   id: string
   name: string | null

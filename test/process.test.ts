@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { captureCommand } from '../src/utils/process.js'
+import { CommandError, captureCommand } from '../src/utils/process.js'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -13,6 +13,17 @@ describe('captureCommand', () => {
     )
     expect(stdout).not.toHaveBeenCalled()
     expect(stderr).toHaveBeenCalledWith(expect.any(Buffer))
+  })
+
+  it('keeps the stdout of a failed command on its error, for the diagnostics of a --json run', async () => {
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+
+    const error = await captureCommand(process.execPath, ['-e', 'process.stdout.write(\'{"status":"failed"}\'); process.exit(1)']).catch(
+      (caught: unknown) => caught,
+    )
+
+    expect(error).toBeInstanceOf(CommandError)
+    expect((error as CommandError).stdout).toBe('{"status":"failed"}')
   })
 
   it('rejects a failed command with the end of its stderr', async () => {

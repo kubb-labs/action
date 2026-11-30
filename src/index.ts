@@ -4,7 +4,8 @@ import { delimiter, resolve } from 'node:path'
 import Module from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { initConfig, updateComment, updateFailureComment } from './utils/github.js'
-import { releaseAgent, runSnapshot } from './utils/cli.js'
+import { parseFailureDiagnostics, releaseAgent, runSnapshot } from './utils/cli.js'
+import { CommandError } from './utils/process.js'
 
 export async function run(): Promise<void> {
   if (context.payload.pull_request?.head?.repo?.fork) {
@@ -48,8 +49,10 @@ export async function run(): Promise<void> {
     )
     .catch(async (error: unknown) => {
       const message = (error instanceof Error ? error.message : String(error)).replaceAll(apiKey, '***')
+      // A `--json` run prints its diagnostics on stdout when it fails. The key is redacted from them too.
+      const diagnostics = error instanceof CommandError ? parseFailureDiagnostics(error.stdout.replaceAll(apiKey, '***')) : undefined
       // Best effort: a failed comment must not hide the snapshot failure itself.
-      await updateFailureComment(message, githubToken).catch((commentError: unknown) =>
+      await updateFailureComment(message, githubToken, diagnostics).catch((commentError: unknown) =>
         core.warning(`Could not report the failure on the pull request: ${String(commentError)}`),
       )
       throw error

@@ -1,3 +1,4 @@
+import { CommandError } from '../src/utils/process.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const inputs: Record<string, string> = { token: 'ci-token', config: 'kubb.config.ts' }
@@ -52,7 +53,11 @@ const snapshot = {
   editorUrl: 'https://kubb.studio/agents/brave-otter/editor',
 }
 
-vi.mock('../src/utils/cli.js', () => ({ runSnapshot: vi.fn().mockResolvedValue(snapshot), releaseAgent: vi.fn().mockResolvedValue(true) }))
+vi.mock('../src/utils/cli.js', async (importOriginal) => ({
+  parseFailureDiagnostics: (await importOriginal<typeof import('../src/utils/cli.js')>()).parseFailureDiagnostics,
+  runSnapshot: vi.fn().mockResolvedValue(snapshot),
+  releaseAgent: vi.fn().mockResolvedValue(true),
+}))
 
 const { initConfig, updateComment, updateFailureComment } = await import('../src/utils/github.js')
 const { runSnapshot, releaseAgent } = await import('../src/utils/cli.js')
@@ -139,8 +144,20 @@ describe('run', () => {
 
     await expect(run()).rejects.toBe(failure)
 
-    expect(vi.mocked(updateFailureComment)).toHaveBeenCalledWith('kubb exited with 1\nStudio rejected ***', expect.any(String))
+    expect(vi.mocked(updateFailureComment)).toHaveBeenCalledWith('kubb exited with 1\nStudio rejected ***', expect.any(String), undefined)
     expect(updateComment).not.toHaveBeenCalled()
+  })
+
+  it('reports the diagnostics a failed --json run printed, without the CI key', async () => {
+    const stdout = JSON.stringify({ status: 'failed', diagnostics: [{ code: 'KUBB_REF_NOT_FOUND', severity: 'error', message: 'Missing ref, key ci-token' }] })
+    const failure = new CommandError('kubb exited with 1\nfailed', `${stdout}\n`)
+    vi.mocked(runSnapshot).mockRejectedValueOnce(failure)
+
+    await expect(run()).rejects.toBe(failure)
+
+    expect(vi.mocked(updateFailureComment)).toHaveBeenCalledWith('kubb exited with 1\nfailed', expect.any(String), [
+      { code: 'KUBB_REF_NOT_FOUND', severity: 'error', message: 'Missing ref, key ***' },
+    ])
   })
 
   it('still fails with the snapshot error when reporting it on the pull request fails', async () => {
