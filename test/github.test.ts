@@ -105,8 +105,8 @@ test('creates the comment on the first snapshot, with no changes block', async (
   expect(createIssueComment).toHaveBeenCalledOnce()
   const body = createIssueComment.mock.calls[0]![0].body as string
   expect(body).toContain('npm i https://kubb.studio/packages/brave-otter/%40acme%2Fapi.tgz')
-  expect(body).toContain('[Open editor](https://kubb.studio/agents/brave-otter/editor)')
-  expect(body).not.toContain('Changes since')
+  expect(body).toContain('**[Open editor](https://kubb.studio/agents/brave-otter/editor)**')
+  expect(body).not.toContain('| Compared with |')
   expect(body).not.toContain('First snapshot')
 })
 
@@ -134,12 +134,11 @@ test('summarizes and lists changes against the previous snapshot, linking its co
 
   const body = createIssueComment.mock.calls[0]![0].body as string
   expect(body).toContain(
-    '**Changes since the previous snapshot** ([`9f3e2a1`](https://github.com/kubb-labs/action/commit/9f3e2a1bbccdd00112233445566778899aabbcc)): 1 added · 1 modified · 1 deleted',
+    '| Previous snapshot at [`9f3e2a1`](https://github.com/kubb-labs/action/commit/9f3e2a1bbccdd00112233445566778899aabbcc) | 1 added · 1 modified · 1 deleted |',
   )
-  expect(body).toContain('| Added | `models/PetStatus.ts` |')
-  expect(body).toContain('| Modified | `clients/updatePet.ts` |')
-  expect(body).toContain('| Deleted | `models/LegacyPetStatus.ts` |')
-  expect(body).toContain('<summary>Show 3 files</summary>')
+  // GitHub colors a `diff` block: `+` green, `!` orange, `-` red, as `kubb generate` colors its summary.
+  expect(body).toContain('```diff\n+ models/PetStatus.ts\n! clients/updatePet.ts\n- models/LegacyPetStatus.ts\n```')
+  expect(body).toContain('<summary>3 files changed since the previous snapshot</summary>')
 })
 
 test('reports no changes without a file list when nothing changed', async () => {
@@ -152,9 +151,9 @@ test('reports no changes without a file list when nothing changed', async () => 
   )
 
   const body = createIssueComment.mock.calls[0]![0].body as string
-  expect(body).toContain('**No changes since the previous snapshot** (2026-01-01)')
+  expect(body).toContain('| Previous snapshot at 2026-01-01 | No changes |')
   expect(body).toContain('Expires 2026-01-08 ·')
-  expect(body).toContain('[Download package](https://kubb.studio/packages/brave-otter/%40acme%2Fapi.tgz)')
+  expect(body).toContain('**[Download package](https://kubb.studio/packages/brave-otter/%40acme%2Fapi.tgz)**')
   expect(body).not.toContain('<details>')
 })
 
@@ -202,10 +201,11 @@ test('leads with the changes against the base branch, linking its snapshot commi
 
   const body = commentBody()
   expect(body).toContain(
-    '**Changes against `main`** ([`a1b2c3d`](https://github.com/kubb-labs/action/commit/a1b2c3d4e5f60718293a4b5c6d7e8f9012345678)): 1 added · 1 modified',
+    '| `main` at [`a1b2c3d`](https://github.com/kubb-labs/action/commit/a1b2c3d4e5f60718293a4b5c6d7e8f9012345678) | 1 added · 1 modified |',
   )
-  expect(body).toContain('| Added | `models/PetStatus.ts` |')
-  expect(body.indexOf('Changes against')).toBeLessThan(body.indexOf('First snapshot for this pull request'))
+  expect(body).toContain('+ models/PetStatus.ts')
+  expect(body).toContain('<summary>2 files changed against <code>main</code></summary>')
+  expect(body.indexOf('| `main` at')).toBeLessThan(body.indexOf('First snapshot for this pull request'))
 })
 
 test('says when the pull request changes nothing against the base branch', async () => {
@@ -214,7 +214,7 @@ test('says when the pull request changes nothing against the base branch', async
     'gh-token',
   )
 
-  expect(commentBody()).toContain('**No changes against `main`**')
+  expect(commentBody()).toContain('| `main` | No changes |')
   expect(commentBody()).not.toContain('<details>')
 })
 
@@ -270,13 +270,14 @@ test('shows each diagnostic of a failed run in the rows kubb generate prints, wi
   ])
 
   const body = (updateIssueComment.mock.calls[0]![0] as { body: string }).body
-  expect(body).toContain('> [!CAUTION]\n> **Generation failed** · 1 error · 1 warning. No snapshot was published for this commit.')
-  expect(body).toContain('**error** `KUBB_REF_NOT_FOUND`: Could not find a definition for #/components/schemas/Missing.')
-  expect(body).toContain('| at | `#/components/schemas/Missing` |')
-  expect(body).toContain('| why | A `$ref` could not be resolved in the source document. |')
-  expect(body).toContain('| docs | [kubb-ref-not-found](https://kubb.dev/docs/5.x/reference/diagnostics#kubb-ref-not-found) |')
+  expect(body).toContain('**Generation failed** · 1 error · 1 warning. No snapshot was published for this commit.')
+  // Each diagnostic is a GitHub alert: red for an error, yellow for a warning.
+  expect(body).toContain('> [!CAUTION]\n> **error** `KUBB_REF_NOT_FOUND`: Could not find a definition for #/components/schemas/Missing.')
+  expect(body).toContain('> | at | `#/components/schemas/Missing` |')
+  expect(body).toContain('> | why | A `$ref` could not be resolved in the source document. |')
+  expect(body).toContain('> | docs | [kubb-ref-not-found](https://kubb.dev/docs/5.x/reference/diagnostics#kubb-ref-not-found) |')
   // A `|` in a message would end the table cell.
-  expect(body).toContain('**warning** `KUBB_INVALID_SPEC`: A \\| B is not a valid name.')
+  expect(body).toContain('> [!WARNING]\n> **warning** `KUBB_INVALID_SPEC`: A \\| B is not a valid name.')
   expect(body).toContain('<summary>The end of the log</summary>')
   expect(body).toContain('log tail')
 })

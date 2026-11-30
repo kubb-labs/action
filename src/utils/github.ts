@@ -2,7 +2,7 @@ import { context, getOctokit } from '@actions/github'
 import { existsSync, mkdirSync, renameSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { runCommand } from './process.js'
-import type { BranchSnapshotChanges, SnapshotChanges, SnapshotDetails, SnapshotDiagnostic } from './cli.js'
+import type { SnapshotChanges, SnapshotDetails, SnapshotDiagnostic } from './cli.js'
 
 const marker = '<!-- kubb-studio-snapshot -->'
 type Pull = { head: { ref: string; repo?: { full_name?: string } | null } }
@@ -13,9 +13,12 @@ type Pull = { head: { ref: string; repo?: { full_name?: string } | null } }
  */
 const MAX_LISTED_FILES = 50
 
-// The words `kubb generate` prints for a file a run adds, changes, and removes.
-const STATUS_WORD: Record<'added' | 'changed' | 'removed', string> = { added: 'added', changed: 'modified', removed: 'deleted' }
-const STATUS_LABEL: Record<'added' | 'changed' | 'removed', string> = { added: 'Added', changed: 'Modified', removed: 'Deleted' }
+type Status = 'added' | 'changed' | 'removed'
+
+const STATUSES: ReadonlyArray<Status> = ['added', 'changed', 'removed']
+// The words `kubb generate` prints, and the `diff` prefix GitHub colors as it does: green, orange, and red.
+const STATUS_WORD: Record<Status, string> = { added: 'added', changed: 'modified', removed: 'deleted' }
+const DIFF_PREFIX: Record<Status, string> = { added: '+', changed: '!', removed: '-' }
 
 function commitLink(owner: string, repo: string, commit: string): string {
   return `[\`${commit.slice(0, 7)}\`](https://github.com/${owner}/${repo}/commit/${commit})`
@@ -32,81 +35,86 @@ function totalOf(changes: SnapshotChanges): number {
   return changes.added.length + changes.changed.length + changes.removed.length
 }
 
-/**
- * Only the non-zero counts, in the words `kubb generate` uses: "1 added · 2 deleted".
- */
+/** `1 added · 2 deleted`: only the non-zero counts, in the words `kubb generate` uses. */
 function counts(changes: SnapshotChanges): string {
-  return (['added', 'changed', 'removed'] as const)
-    .filter((status) => changes[status].length)
+  return STATUSES.filter((status) => changes[status].length)
     .map((status) => `${changes[status].length} ${STATUS_WORD[status]}`)
     .join(' · ')
 }
 
-/**
- * The date of an ISO timestamp, which is all a reader needs from it.
- */
 function day(iso: string): string {
   return iso.slice(0, 10)
 }
 
-/**
- * A summary line, and a collapsed table of the changed paths when there are any.
- */
-function renderSection(summary: string, changes?: SnapshotChanges): Array<string> {
-  const rows = (['added', 'changed', 'removed'] as const).flatMap(
-    (status) => changes?.[status].map((path) => `| ${STATUS_LABEL[status]} | \`${path}\` |`) ?? [],
-  )
-  const omitted = rows.length - MAX_LISTED_FILES
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
 
-  if (!rows.length) return ['', summary]
+/** A collapsed `diff` block of the changed paths, colored per status as `kubb generate` colors its summary. */
+function renderFiles(label: string, changes: SnapshotChanges): Array<string> {
+  const lines = STATUSES.flatMap((status) => changes[status].map((path) => `${DIFF_PREFIX[status]} ${path.replaceAll('`', "'")}`))
+  const omitted = lines.length - MAX_LISTED_FILES
+  if (!lines.length) return []
 
   return [
     '',
-    summary,
-    '',
     '<details>',
-    `<summary>Show ${rows.length} file${rows.length === 1 ? '' : 's'}</summary>`,
+    `<summary>${plural(lines.length, 'file')} ${label}</summary>`,
     '',
-    '| Status | File |',
-    '| --- | --- |',
-    ...rows.slice(0, MAX_LISTED_FILES),
-    ...(omitted > 0 ? [`| | …and ${omitted} more file${omitted === 1 ? '' : 's'}. Install the package to see everything. |`] : []),
+    '```diff',
+    ...lines.slice(0, MAX_LISTED_FILES),
+    ...(omitted > 0 ? [`…and ${plural(omitted, 'more file')}. Install the package to see everything.`] : []),
+    '```',
     '',
     '</details>',
   ]
 }
 
-/**
- * What the pull request changes against its base branch's latest snapshot.
- */
-function renderBranchChanges(changes: BranchSnapshotChanges | undefined, owner: string, repo: string): Array<string> {
-  if (!changes) return []
+type Comparison = { against: string; changes: SnapshotChanges; files: string }
 
-  const branch = `\`${changes.branch}\``
-  if (!changes.base) {
-    return changes.baseFound
-      ? renderSection(`**No snapshot of ${branch} for this package yet.**`)
-      : renderSection(`**No snapshot of ${branch} to compare with yet.** Run this workflow on pushes to ${branch} to compare pull requests with it.`)
+/** The base branch and the previous snapshot, when each has a snapshot to compare with, and a note for each that has none. */
+function comparisonsOf(snapshot: SnapshotDetails, owner: string, repo: string): { rows: Array<Comparison>; notes: Array<string> } {
+  const rows: Array<Comparison> = []
+  const notes: Array<string> = []
+  const branchChanges = snapshot.branchChanges
+  const changes = snapshot.changes
+
+  if (branchChanges) {
+    const branch = `\`${branchChanges.branch}\``
+    if (branchChanges.base) {
+      const at = branchChanges.base.commit ? ` at ${commitLink(owner, repo, branchChanges.base.commit)}` : ''
+      // `<summary>` is HTML, where Markdown backticks stay literal.
+      rows.push({ against: `${branch}${at}`, changes: branchChanges, files: `changed against <code>${branchChanges.branch}</code>` })
+    }
+    if (!branchChanges.base) {
+      notes.push(
+        branchChanges.baseFound
+          ? `**No snapshot of ${branch} for this package yet.**`
+          : `**No snapshot of ${branch} to compare with yet.** Run this workflow on pushes to ${branch} to compare pull requests with it.`,
+      )
+    }
   }
+  if (changes?.base) {
+    const at = changes.base.commit ? commitLink(owner, repo, changes.base.commit) : day(changes.base.createdAt)
+    rows.push({ against: `Previous snapshot at ${at}`, changes, files: 'changed since the previous snapshot' })
+  }
+  // A first snapshot lists no files: every one is "added" by definition.
+  if (changes && !changes.base) notes.push(`**First snapshot for this pull request**: ${plural(totalOf(changes), 'file')} generated`)
 
-  const at = changes.base.commit ? ` (${commitLink(owner, repo, changes.base.commit)})` : ''
-
-  return renderSection(totalOf(changes) ? `**Changes against ${branch}**${at}: ${counts(changes)}` : `**No changes against ${branch}**${at}`, changes)
+  return { rows, notes }
 }
 
-/**
- * What changed since the previous snapshot on this pull request.
- */
-function renderChanges(changes: SnapshotChanges | undefined, owner: string, repo: string): Array<string> {
-  if (!changes) return []
+/** One table with a row per comparison, the notes, then the files of each comparison that changed any. */
+function renderChanges(snapshot: SnapshotDetails, owner: string, repo: string): Array<string> {
+  const { rows, notes } = comparisonsOf(snapshot, owner, repo)
+  const table = rows.length
+    ? [
+        '',
+        '| Compared with | Changes |',
+        '| --- | --- |',
+        ...rows.map(({ against, changes }) => `| ${against} | ${totalOf(changes) ? counts(changes) : 'No changes'} |`),
+      ]
+    : []
 
-  const total = totalOf(changes)
-  // A first snapshot lists no files: every one is "added" by definition.
-  if (!changes.base) return renderSection(`**First snapshot for this pull request**: ${total} file${total === 1 ? '' : 's'} generated`)
-
-  const at = ` (${changes.base.commit ? commitLink(owner, repo, changes.base.commit) : day(changes.base.createdAt)})`
-
-  return renderSection(total ? `**Changes since the previous snapshot**${at}: ${counts(changes)}` : `**No changes since the previous snapshot**${at}`, changes)
+  return [...table, ...notes.flatMap((note) => ['', note]), ...rows.flatMap(({ changes, files }) => renderFiles(files, changes))]
 }
 
 async function upsertComment(body: string, token: string): Promise<void> {
@@ -129,17 +137,14 @@ export async function updateComment(snapshot: SnapshotDetails, token: string): P
   const { owner, repo } = context.repo
   const body = [
     marker,
-    `### Kubb snapshot — ${snapshot.name ?? 'unnamed'}@${snapshot.version ?? '0.0.0'}`,
-    '',
-    'Install this snapshot with npm:',
+    `### Kubb snapshot · \`${snapshot.name ?? 'unnamed'}@${snapshot.version ?? '0.0.0'}\``,
     '',
     '```bash',
     `npm i ${snapshot.url}`,
     '```',
-    ...renderBranchChanges(snapshot.branchChanges, owner, repo),
-    ...renderChanges(snapshot.changes, owner, repo),
+    ...renderChanges(snapshot, owner, repo),
     '',
-    `[Download package](${snapshot.url}) · [Open editor](${snapshot.editorUrl})`,
+    `**[Download package](${snapshot.url})** · **[Open editor](${snapshot.editorUrl})**`,
     '',
     `<sub>Expires ${snapshot.expiresAt ? day(snapshot.expiresAt) : 'soon'} · ${commitFooter(owner, repo)}</sub>`,
   ].join('\n')
@@ -162,9 +167,11 @@ function severityCounts(diagnostics: ReadonlyArray<SnapshotDiagnostic>): string 
     .join(' · ')
 }
 
+const ALERT: Record<string, string> = { error: 'CAUTION', warning: 'WARNING' }
+
 /**
- * One diagnostic in the rows `kubb generate` prints: the severity, code, and message, then `at`, `why`, `fix`, and
- * `docs`.
+ * One diagnostic as a GitHub alert, red for an error and yellow for a warning: the code and message, then the rows
+ * `kubb generate` prints, `at`, `why`, `fix`, and `docs`.
  */
 function renderDiagnostic(diagnostic: SnapshotDiagnostic): Array<string> {
   const at = diagnostic.location?.file
@@ -177,15 +184,13 @@ function renderDiagnostic(diagnostic: SnapshotDiagnostic): Array<string> {
     ['plugin', diagnostic.plugin && `\`${diagnostic.plugin}\``],
     ['docs', diagnostic.docsUrl && `[${diagnostic.code.toLowerCase().replaceAll('_', '-')}](${diagnostic.docsUrl})`],
   ].filter((row): row is [string, string] => Boolean(row[1]))
-
-  return [
-    '',
+  const lines = [
+    `[!${ALERT[diagnostic.severity] ?? 'NOTE'}]`,
     `**${diagnostic.severity}** \`${diagnostic.code}\`: ${cell(diagnostic.message)}`,
-    '',
-    '| | |',
-    '| --- | --- |',
-    ...rows.map(([label, value]) => `| ${label} | ${value} |`),
+    ...(rows.length ? ['', '| | |', '| --- | --- |', ...rows.map(([label, value]) => `| ${label} | ${value} |`)] : []),
   ]
+
+  return ['', ...lines.map((line) => (line ? `> ${line}` : '>'))]
 }
 
 /**
@@ -204,8 +209,7 @@ export async function updateFailureComment(message: string, token: string, diagn
     '',
     ...(diagnostics.length
       ? [
-          '> [!CAUTION]',
-          `> **Generation failed** · ${severityCounts(diagnostics)}. No snapshot was published for this commit.`,
+          `**Generation failed** · ${severityCounts(diagnostics)}. No snapshot was published for this commit.`,
           ...diagnostics.flatMap(renderDiagnostic),
           '',
           `<details>`,
