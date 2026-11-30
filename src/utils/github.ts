@@ -2,7 +2,7 @@ import { context, getOctokit } from '@actions/github'
 import { existsSync, mkdirSync, renameSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { runCommand } from './process.js'
-import type { BranchSnapshotChanges, SnapshotChanges, SnapshotDetails } from './cli.js'
+import type { BranchSnapshotChanges, SnapshotChanges, SnapshotDetails, SnapshotDiagnostic } from './cli.js'
 
 const marker = '<!-- kubb-studio-snapshot -->'
 type Pull = { head: { ref: string; repo?: { full_name?: string } | null } }
@@ -13,7 +13,9 @@ type Pull = { head: { ref: string; repo?: { full_name?: string } | null } }
  */
 const MAX_LISTED_FILES = 50
 
-const STATUS_LABEL: Record<'added' | 'changed' | 'removed', string> = { added: 'Added', changed: 'Changed', removed: 'Removed' }
+// The words `kubb generate` prints for a file a run adds, changes, and removes.
+const STATUS_WORD: Record<'added' | 'changed' | 'removed', string> = { added: 'added', changed: 'modified', removed: 'deleted' }
+const STATUS_LABEL: Record<'added' | 'changed' | 'removed', string> = { added: 'Added', changed: 'Modified', removed: 'Deleted' }
 
 function commitLink(owner: string, repo: string, commit: string): string {
   return `[\`${commit.slice(0, 7)}\`](https://github.com/${owner}/${repo}/commit/${commit})`
@@ -31,12 +33,12 @@ function totalOf(changes: SnapshotChanges): number {
 }
 
 /**
- * Only the non-zero counts: "1 added · 2 removed".
+ * Only the non-zero counts, in the words `kubb generate` uses: "1 added · 2 deleted".
  */
 function counts(changes: SnapshotChanges): string {
   return (['added', 'changed', 'removed'] as const)
     .filter((status) => changes[status].length)
-    .map((status) => `${changes[status].length} ${status}`)
+    .map((status) => `${changes[status].length} ${STATUS_WORD[status]}`)
     .join(' · ')
 }
 
@@ -145,21 +147,77 @@ export async function updateComment(snapshot: SnapshotDetails, token: string): P
   await upsertComment(body, token)
 }
 
+/** Text for one Markdown table cell: a `|` would end the cell and a line break the row. */
+const cell = (text: string) => text.replaceAll('|', '\\|').replaceAll(/\r?\n/g, ' ')
+
+/** `1 error · 1 warning`, as `kubb generate` counts a failed run. */
+function severityCounts(diagnostics: ReadonlyArray<SnapshotDiagnostic>): string {
+  const count = (severity: string) => diagnostics.filter((diagnostic) => diagnostic.severity === severity).length
+  return [
+    [count('error'), 'error'],
+    [count('warning'), 'warning'],
+  ]
+    .filter(([n]) => n)
+    .map(([n, word]) => `${n} ${word}${n === 1 ? '' : 's'}`)
+    .join(' · ')
+}
+
+/**
+ * One diagnostic in the rows `kubb generate` prints: the severity, code, and message, then `at`, `why`, `fix`, and
+ * `docs`.
+ */
+function renderDiagnostic(diagnostic: SnapshotDiagnostic): Array<string> {
+  const at = diagnostic.location?.file
+    ? `\`${diagnostic.location.file}${diagnostic.location.line ? `:${diagnostic.location.line}` : ''}\``
+    : (diagnostic.location?.pointer ?? diagnostic.location?.ref) && `\`${diagnostic.location.pointer ?? diagnostic.location.ref}\``
+  const rows = [
+    ['at', at],
+    ['why', diagnostic.cause && cell(diagnostic.cause)],
+    ['fix', diagnostic.help && cell(diagnostic.help)],
+    ['plugin', diagnostic.plugin && `\`${diagnostic.plugin}\``],
+    ['docs', diagnostic.docsUrl && `[${diagnostic.code.toLowerCase().replaceAll('_', '-')}](${diagnostic.docsUrl})`],
+  ].filter((row): row is [string, string] => Boolean(row[1]))
+
+  return [
+    '',
+    `**${diagnostic.severity}** \`${diagnostic.code}\`: ${cell(diagnostic.message)}`,
+    '',
+    '| | |',
+    '| --- | --- |',
+    ...rows.map(([label, value]) => `| ${label} | ${value} |`),
+  ]
+}
+
 /**
  * Replaces the snapshot comment with why this run failed, so a failure shows on the pull request
  * even when the step may fail. The previous package no longer matches, so its install line goes.
+ * With the run's `diagnostics`, it shows each in the rows `kubb generate` prints, and the log goes
+ * in a collapsed section.
  */
-export async function updateFailureComment(message: string, token: string): Promise<void> {
+export async function updateFailureComment(message: string, token: string, diagnostics: ReadonlyArray<SnapshotDiagnostic> = []): Promise<void> {
   const { owner, repo } = context.repo
+  const run = `[workflow run](https://github.com/${owner}/${repo}/actions/runs/${context.runId})`
+  const log = ['```text', message.replaceAll('```', "'''"), '```']
   const body = [
     marker,
     '### Kubb snapshot failed',
     '',
-    `No snapshot was published for this commit. See the [workflow run](https://github.com/${owner}/${repo}/actions/runs/${context.runId}) for the full log.`,
-    '',
-    '```text',
-    message.replaceAll('```', "'''"),
-    '```',
+    ...(diagnostics.length
+      ? [
+          '> [!CAUTION]',
+          `> **Generation failed** · ${severityCounts(diagnostics)}. No snapshot was published for this commit.`,
+          ...diagnostics.flatMap(renderDiagnostic),
+          '',
+          `<details>`,
+          `<summary>The end of the log</summary>`,
+          '',
+          ...log,
+          '',
+          '</details>',
+          '',
+          `See the ${run} for the full log.`,
+        ]
+      : [`No snapshot was published for this commit. See the ${run} for the full log.`, '', ...log]),
     '',
     `<sub>${commitFooter(owner, repo)}</sub>`,
   ].join('\n')

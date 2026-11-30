@@ -9,7 +9,7 @@ vi.mock('../src/utils/tsdown.js', () => ({ provideTsdown: vi.fn() }))
 
 const { captureCommand } = await import('../src/utils/process.js')
 const { provideTsdown } = await import('../src/utils/tsdown.js')
-const { publicApiUrl, pullRequestMachineToken, releaseAgent, resolveKubbBinary, runSnapshot } = await import('../src/utils/cli.js')
+const { parseFailureDiagnostics, publicApiUrl, pullRequestMachineToken, releaseAgent, resolveKubbBinary, runSnapshot } = await import('../src/utils/cli.js')
 
 const tempDirs: Array<string> = []
 
@@ -210,5 +210,18 @@ describe('releaseAgent', () => {
     studio(500)
 
     await expect(releaseAgent({ token: 'ci-token', prNumber: 42 })).rejects.toThrow('HTTP 500')
+  })
+})
+
+describe('parseFailureDiagnostics', () => {
+  it('reads the diagnostics from the last line a failed --json run printed', () => {
+    const diagnostic = { code: 'KUBB_REF_NOT_FOUND', severity: 'error', message: 'Missing' }
+    expect(parseFailureDiagnostics(`log line\n${JSON.stringify({ status: 'failed', diagnostics: [diagnostic, { code: 42 }] })}\n`)).toStrictEqual([diagnostic])
+  })
+
+  it('reads nothing from a CLI that printed no failure JSON', () => {
+    expect(parseFailureDiagnostics('')).toBeUndefined()
+    expect(parseFailureDiagnostics('{"id":"snap-1"}')).toBeUndefined()
+    expect(parseFailureDiagnostics('{not json')).toBeUndefined()
   })
 })

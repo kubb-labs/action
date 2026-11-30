@@ -134,11 +134,11 @@ test('summarizes and lists changes against the previous snapshot, linking its co
 
   const body = createIssueComment.mock.calls[0]![0].body as string
   expect(body).toContain(
-    '**Changes since the previous snapshot** ([`9f3e2a1`](https://github.com/kubb-labs/action/commit/9f3e2a1bbccdd00112233445566778899aabbcc)): 1 added · 1 changed · 1 removed',
+    '**Changes since the previous snapshot** ([`9f3e2a1`](https://github.com/kubb-labs/action/commit/9f3e2a1bbccdd00112233445566778899aabbcc)): 1 added · 1 modified · 1 deleted',
   )
   expect(body).toContain('| Added | `models/PetStatus.ts` |')
-  expect(body).toContain('| Changed | `clients/updatePet.ts` |')
-  expect(body).toContain('| Removed | `models/LegacyPetStatus.ts` |')
+  expect(body).toContain('| Modified | `clients/updatePet.ts` |')
+  expect(body).toContain('| Deleted | `models/LegacyPetStatus.ts` |')
   expect(body).toContain('<summary>Show 3 files</summary>')
 })
 
@@ -202,7 +202,7 @@ test('leads with the changes against the base branch, linking its snapshot commi
 
   const body = commentBody()
   expect(body).toContain(
-    '**Changes against `main`** ([`a1b2c3d`](https://github.com/kubb-labs/action/commit/a1b2c3d4e5f60718293a4b5c6d7e8f9012345678)): 1 added · 1 changed',
+    '**Changes against `main`** ([`a1b2c3d`](https://github.com/kubb-labs/action/commit/a1b2c3d4e5f60718293a4b5c6d7e8f9012345678)): 1 added · 1 modified',
   )
   expect(body).toContain('| Added | `models/PetStatus.ts` |')
   expect(body.indexOf('Changes against')).toBeLessThan(body.indexOf('First snapshot for this pull request'))
@@ -251,4 +251,32 @@ test('replaces the comment with the failure and a link to the run', async () => 
   expect(body).toContain('Snapshot job failed: offline')
   expect(body).toContain('https://github.com/kubb-labs/action/actions/runs/321')
   expect(body).not.toContain('npm i')
+})
+
+test('shows each diagnostic of a failed run in the rows kubb generate prints, with the log collapsed', async () => {
+  listComments.mockResolvedValue([{ id: 7, body: '<!-- kubb-studio-snapshot -->\nold' }])
+
+  await updateFailureComment('kubb exited with 1\nlog tail', 'gh-token', [
+    {
+      code: 'KUBB_REF_NOT_FOUND',
+      severity: 'error',
+      message: 'Could not find a definition for #/components/schemas/Missing.',
+      cause: 'A `$ref` could not be resolved in the source document.',
+      help: 'Add the schema under `components.schemas`, or fix the `$ref`.',
+      location: { pointer: '#/components/schemas/Missing' },
+      docsUrl: 'https://kubb.dev/docs/5.x/reference/diagnostics#kubb-ref-not-found',
+    },
+    { code: 'KUBB_INVALID_SPEC', severity: 'warning', message: 'A | B is not a valid name.' },
+  ])
+
+  const body = (updateIssueComment.mock.calls[0]![0] as { body: string }).body
+  expect(body).toContain('> [!CAUTION]\n> **Generation failed** · 1 error · 1 warning. No snapshot was published for this commit.')
+  expect(body).toContain('**error** `KUBB_REF_NOT_FOUND`: Could not find a definition for #/components/schemas/Missing.')
+  expect(body).toContain('| at | `#/components/schemas/Missing` |')
+  expect(body).toContain('| why | A `$ref` could not be resolved in the source document. |')
+  expect(body).toContain('| docs | [kubb-ref-not-found](https://kubb.dev/docs/5.x/reference/diagnostics#kubb-ref-not-found) |')
+  // A `|` in a message would end the table cell.
+  expect(body).toContain('**warning** `KUBB_INVALID_SPEC`: A \\| B is not a valid name.')
+  expect(body).toContain('<summary>The end of the log</summary>')
+  expect(body).toContain('log tail')
 })
