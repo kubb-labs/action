@@ -1,5 +1,11 @@
 # @kubb-labs/action
 
+## 0.7.0
+
+### Minor Changes
+
+- 4fb0089: The snapshot comment matches `kubb generate`: a table of added, modified, and deleted files, a collapsed file list, and one GitHub alert per diagnostic when a snapshot fails.
+
 ## 0.6.6
 
 ### Patch Changes
