@@ -71,7 +71,10 @@ function renderFileList({ title, changes }: { title: string; changes: SnapshotCh
 type Comparison = { label: string; changes: SnapshotChanges; fileListTitle: string }
 
 /** The base branch and the previous snapshot, when each has a snapshot to compare with, and a note for each that has none. */
-function listComparisons(snapshot: SnapshotDetails, owner: string, repo: string): { rows: Array<Comparison>; notes: Array<string> } {
+function listComparisons({ snapshot, owner, repo }: { snapshot: SnapshotDetails; owner: string; repo: string }): {
+  rows: Array<Comparison>
+  notes: Array<string>
+} {
   const rows: Array<Comparison> = []
   const notes: Array<string> = []
   const branchChanges = snapshot.branchChanges
@@ -103,8 +106,8 @@ function listComparisons(snapshot: SnapshotDetails, owner: string, repo: string)
 }
 
 /** One table with a row per comparison, the notes, then the files of each comparison that changed any. */
-function renderChanges(snapshot: SnapshotDetails, owner: string, repo: string): Array<string> {
-  const { rows, notes } = listComparisons(snapshot, owner, repo)
+function renderChanges({ snapshot, owner, repo }: { snapshot: SnapshotDetails; owner: string; repo: string }): Array<string> {
+  const { rows, notes } = listComparisons({ snapshot, owner, repo })
   const table = rows.length
     ? [
         '',
@@ -142,7 +145,7 @@ export async function updateComment(snapshot: SnapshotDetails, token: string): P
     '```bash',
     `npm i ${snapshot.url}`,
     '```',
-    ...renderChanges(snapshot, owner, repo),
+    ...renderChanges({ snapshot, owner, repo }),
     '',
     `**[Download package](${snapshot.url})** · **[Open editor](${snapshot.editorUrl})**`,
     '',
@@ -158,12 +161,9 @@ const tableCell = (text: string) => text.replaceAll('|', '\\|').replaceAll(/\r?\
 /** `1 error · 1 warning`, as `kubb generate` counts a failed run. */
 function severityCounts(diagnostics: ReadonlyArray<SnapshotDiagnostic>): string {
   const count = (severity: string) => diagnostics.filter((diagnostic) => diagnostic.severity === severity).length
-  return [
-    [count('error'), 'error'],
-    [count('warning'), 'warning'],
-  ]
-    .filter(([n]) => n)
-    .map(([n, word]) => `${n} ${word}${n === 1 ? '' : 's'}`)
+  return (['error', 'warning'] as const)
+    .filter((severity) => count(severity))
+    .map((severity) => plural(count(severity), severity))
     .join(' · ')
 }
 
