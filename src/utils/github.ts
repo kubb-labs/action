@@ -49,7 +49,7 @@ function day(iso: string): string {
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
 
 /** A collapsed `diff` block of the changed paths, colored per status as `kubb generate` colors its summary. */
-function renderFiles(label: string, changes: SnapshotChanges): Array<string> {
+function renderFileList({ label, changes }: { label: string; changes: SnapshotChanges }): Array<string> {
   const lines = STATUSES.flatMap((status) => changes[status].map((path) => `${DIFF_PREFIX[status]} ${path.replaceAll('`', "'")}`))
   const omitted = lines.length - MAX_LISTED_FILES
   if (!lines.length) return []
@@ -68,7 +68,7 @@ function renderFiles(label: string, changes: SnapshotChanges): Array<string> {
   ]
 }
 
-type Comparison = { against: string; changes: SnapshotChanges; files: string }
+type Comparison = { against: string; changes: SnapshotChanges; fileListLabel: string }
 
 /** The base branch and the previous snapshot, when each has a snapshot to compare with, and a note for each that has none. */
 function comparisonsOf(snapshot: SnapshotDetails, owner: string, repo: string): { rows: Array<Comparison>; notes: Array<string> } {
@@ -82,7 +82,7 @@ function comparisonsOf(snapshot: SnapshotDetails, owner: string, repo: string): 
     if (branchChanges.base) {
       const at = branchChanges.base.commit ? ` at ${commitLink(owner, repo, branchChanges.base.commit)}` : ''
       // `<summary>` is HTML, where Markdown backticks stay literal.
-      rows.push({ against: `${branch}${at}`, changes: branchChanges, files: `changed against <code>${branchChanges.branch}</code>` })
+      rows.push({ against: `${branch}${at}`, changes: branchChanges, fileListLabel: `changed against <code>${branchChanges.branch}</code>` })
     }
     if (!branchChanges.base) {
       notes.push(
@@ -94,7 +94,7 @@ function comparisonsOf(snapshot: SnapshotDetails, owner: string, repo: string): 
   }
   if (changes?.base) {
     const at = changes.base.commit ? commitLink(owner, repo, changes.base.commit) : day(changes.base.createdAt)
-    rows.push({ against: `Previous snapshot at ${at}`, changes, files: 'changed since the previous snapshot' })
+    rows.push({ against: `Previous snapshot at ${at}`, changes, fileListLabel: 'changed since the previous snapshot' })
   }
   // A first snapshot lists no files: every one is "added" by definition.
   if (changes && !changes.base) notes.push(`**First snapshot for this pull request**: ${plural(totalOf(changes), 'file')} generated`)
@@ -114,7 +114,7 @@ function renderChanges(snapshot: SnapshotDetails, owner: string, repo: string): 
       ]
     : []
 
-  return [...table, ...notes.flatMap((note) => ['', note]), ...rows.flatMap(({ changes, files }) => renderFiles(files, changes))]
+  return [...table, ...notes.flatMap((note) => ['', note]), ...rows.flatMap(({ changes, fileListLabel }) => renderFileList({ label: fileListLabel, changes }))]
 }
 
 async function upsertComment(body: string, token: string): Promise<void> {
@@ -153,7 +153,7 @@ export async function updateComment(snapshot: SnapshotDetails, token: string): P
 }
 
 /** Text for one Markdown table cell: a `|` would end the cell and a line break the row. */
-const cell = (text: string) => text.replaceAll('|', '\\|').replaceAll(/\r?\n/g, ' ')
+const tableCell = (text: string) => text.replaceAll('|', '\\|').replaceAll(/\r?\n/g, ' ')
 
 /** `1 error · 1 warning`, as `kubb generate` counts a failed run. */
 function severityCounts(diagnostics: ReadonlyArray<SnapshotDiagnostic>): string {
@@ -167,7 +167,7 @@ function severityCounts(diagnostics: ReadonlyArray<SnapshotDiagnostic>): string 
     .join(' · ')
 }
 
-const ALERT: Record<string, string> = { error: 'CAUTION', warning: 'WARNING' }
+const ALERT_BY_SEVERITY: Record<string, string> = { error: 'CAUTION', warning: 'WARNING' }
 
 /**
  * One diagnostic as a GitHub alert, red for an error and yellow for a warning: the code and message, then the rows
@@ -179,14 +179,14 @@ function renderDiagnostic(diagnostic: SnapshotDiagnostic): Array<string> {
     : (diagnostic.location?.pointer ?? diagnostic.location?.ref) && `\`${diagnostic.location.pointer ?? diagnostic.location.ref}\``
   const rows = [
     ['at', at],
-    ['why', diagnostic.cause && cell(diagnostic.cause)],
-    ['fix', diagnostic.help && cell(diagnostic.help)],
+    ['why', diagnostic.cause && tableCell(diagnostic.cause)],
+    ['fix', diagnostic.help && tableCell(diagnostic.help)],
     ['plugin', diagnostic.plugin && `\`${diagnostic.plugin}\``],
     ['docs', diagnostic.docsUrl && `[${diagnostic.code.toLowerCase().replaceAll('_', '-')}](${diagnostic.docsUrl})`],
   ].filter((row): row is [string, string] => Boolean(row[1]))
   const lines = [
-    `[!${ALERT[diagnostic.severity] ?? 'NOTE'}]`,
-    `**${diagnostic.severity}** \`${diagnostic.code}\`: ${cell(diagnostic.message)}`,
+    `[!${ALERT_BY_SEVERITY[diagnostic.severity] ?? 'NOTE'}]`,
+    `**${diagnostic.severity}** \`${diagnostic.code}\`: ${tableCell(diagnostic.message)}`,
     ...(rows.length ? ['', '| | |', '| --- | --- |', ...rows.map(([label, value]) => `| ${label} | ${value} |`)] : []),
   ]
 
