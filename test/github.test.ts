@@ -106,7 +106,7 @@ test('creates the comment on the first snapshot, with no changes block', async (
   const body = createIssueComment.mock.calls[0]![0].body as string
   expect(body).toContain('npm i https://kubb.studio/packages/brave-otter/%40acme%2Fapi.tgz')
   expect(body).toContain('**[Open editor](https://kubb.studio/agents/brave-otter/editor)**')
-  expect(body).not.toContain('| Compared with |')
+  expect(body).not.toContain('| Compared to |')
   expect(body).not.toContain('First snapshot')
 })
 
@@ -136,8 +136,7 @@ test('summarizes and lists changes against the previous snapshot, linking its co
   expect(body).toContain(
     '| Previous snapshot at [`9f3e2a1`](https://github.com/kubb-labs/action/commit/9f3e2a1bbccdd00112233445566778899aabbcc) | 1 added · 1 modified · 1 deleted |',
   )
-  // GitHub colors a `diff` block: `+` green, `!` orange, `-` red, as `kubb generate` colors its summary.
-  expect(body).toContain('```diff\n+ models/PetStatus.ts\n! clients/updatePet.ts\n- models/LegacyPetStatus.ts\n```')
+  expect(body).toContain('```text\n+ models/PetStatus.ts\n~ clients/updatePet.ts\n- models/LegacyPetStatus.ts\n```')
   expect(body).toContain('<summary>3 files changed since the previous snapshot</summary>')
 })
 
@@ -201,11 +200,11 @@ test('leads with the changes against the base branch, linking its snapshot commi
 
   const body = commentBody()
   expect(body).toContain(
-    '| `main` at [`a1b2c3d`](https://github.com/kubb-labs/action/commit/a1b2c3d4e5f60718293a4b5c6d7e8f9012345678) | 1 added · 1 modified |',
+    '| Branch `main` at [`a1b2c3d`](https://github.com/kubb-labs/action/commit/a1b2c3d4e5f60718293a4b5c6d7e8f9012345678) | 1 added · 1 modified |',
   )
   expect(body).toContain('+ models/PetStatus.ts')
-  expect(body).toContain('<summary>2 files changed against <code>main</code></summary>')
-  expect(body.indexOf('| `main` at')).toBeLessThan(body.indexOf('First snapshot for this pull request'))
+  expect(body).toContain('<summary>2 files changed compared to <code>main</code></summary>')
+  expect(body.indexOf('| Branch `main` at')).toBeLessThan(body.indexOf('First snapshot for this pull request'))
 })
 
 test('says when the pull request changes nothing against the base branch', async () => {
@@ -214,7 +213,7 @@ test('says when the pull request changes nothing against the base branch', async
     'gh-token',
   )
 
-  expect(commentBody()).toContain('| `main` | No changes |')
+  expect(commentBody()).toContain('| Branch `main` | No changes |')
   expect(commentBody()).not.toContain('<details>')
 })
 

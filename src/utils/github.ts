@@ -16,9 +16,9 @@ const MAX_LISTED_FILES = 50
 type Status = 'added' | 'changed' | 'removed'
 
 const STATUSES: ReadonlyArray<Status> = ['added', 'changed', 'removed']
-// The words `kubb generate` prints, and the `diff` prefix GitHub colors as it does: green, orange, and red.
+// The words `kubb generate` prints, and the mark each file gets in the comment's file list.
 const STATUS_WORD: Record<Status, string> = { added: 'added', changed: 'modified', removed: 'deleted' }
-const DIFF_PREFIX: Record<Status, string> = { added: '+', changed: '!', removed: '-' }
+const STATUS_MARK: Record<Status, string> = { added: '+', changed: '~', removed: '-' }
 
 function commitLink(owner: string, repo: string, commit: string): string {
   return `[\`${commit.slice(0, 7)}\`](https://github.com/${owner}/${repo}/commit/${commit})`
@@ -48,18 +48,18 @@ function day(iso: string): string {
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
 
-/** A collapsed `diff` block of the changed paths, colored per status as `kubb generate` colors its summary. */
-function renderFileList({ label, changes }: { label: string; changes: SnapshotChanges }): Array<string> {
-  const lines = STATUSES.flatMap((status) => changes[status].map((path) => `${DIFF_PREFIX[status]} ${path.replaceAll('`', "'")}`))
+/** A collapsed code block of the changed paths: `+` added, `~` modified, `-` deleted. */
+function renderFileList({ title, changes }: { title: string; changes: SnapshotChanges }): Array<string> {
+  const lines = STATUSES.flatMap((status) => changes[status].map((path) => `${STATUS_MARK[status]} ${path.replaceAll('`', "'")}`))
   const omitted = lines.length - MAX_LISTED_FILES
   if (!lines.length) return []
 
   return [
     '',
     '<details>',
-    `<summary>${plural(lines.length, 'file')} ${label}</summary>`,
+    `<summary>${plural(lines.length, 'file')} ${title}</summary>`,
     '',
-    '```diff',
+    '```text',
     ...lines.slice(0, MAX_LISTED_FILES),
     ...(omitted > 0 ? [`…and ${plural(omitted, 'more file')}. Install the package to see everything.`] : []),
     '```',
@@ -68,10 +68,10 @@ function renderFileList({ label, changes }: { label: string; changes: SnapshotCh
   ]
 }
 
-type Comparison = { against: string; changes: SnapshotChanges; fileListLabel: string }
+type Comparison = { label: string; changes: SnapshotChanges; fileListTitle: string }
 
 /** The base branch and the previous snapshot, when each has a snapshot to compare with, and a note for each that has none. */
-function comparisonsOf(snapshot: SnapshotDetails, owner: string, repo: string): { rows: Array<Comparison>; notes: Array<string> } {
+function listComparisons(snapshot: SnapshotDetails, owner: string, repo: string): { rows: Array<Comparison>; notes: Array<string> } {
   const rows: Array<Comparison> = []
   const notes: Array<string> = []
   const branchChanges = snapshot.branchChanges
@@ -82,7 +82,7 @@ function comparisonsOf(snapshot: SnapshotDetails, owner: string, repo: string): 
     if (branchChanges.base) {
       const at = branchChanges.base.commit ? ` at ${commitLink(owner, repo, branchChanges.base.commit)}` : ''
       // `<summary>` is HTML, where Markdown backticks stay literal.
-      rows.push({ against: `${branch}${at}`, changes: branchChanges, fileListLabel: `changed against <code>${branchChanges.branch}</code>` })
+      rows.push({ label: `Branch ${branch}${at}`, changes: branchChanges, fileListTitle: `changed compared to <code>${branchChanges.branch}</code>` })
     }
     if (!branchChanges.base) {
       notes.push(
@@ -94,7 +94,7 @@ function comparisonsOf(snapshot: SnapshotDetails, owner: string, repo: string): 
   }
   if (changes?.base) {
     const at = changes.base.commit ? commitLink(owner, repo, changes.base.commit) : day(changes.base.createdAt)
-    rows.push({ against: `Previous snapshot at ${at}`, changes, fileListLabel: 'changed since the previous snapshot' })
+    rows.push({ label: `Previous snapshot at ${at}`, changes, fileListTitle: 'changed since the previous snapshot' })
   }
   // A first snapshot lists no files: every one is "added" by definition.
   if (changes && !changes.base) notes.push(`**First snapshot for this pull request**: ${plural(totalOf(changes), 'file')} generated`)
@@ -104,17 +104,17 @@ function comparisonsOf(snapshot: SnapshotDetails, owner: string, repo: string): 
 
 /** One table with a row per comparison, the notes, then the files of each comparison that changed any. */
 function renderChanges(snapshot: SnapshotDetails, owner: string, repo: string): Array<string> {
-  const { rows, notes } = comparisonsOf(snapshot, owner, repo)
+  const { rows, notes } = listComparisons(snapshot, owner, repo)
   const table = rows.length
     ? [
         '',
-        '| Compared with | Changes |',
+        '| Compared to | Files changed |',
         '| --- | --- |',
-        ...rows.map(({ against, changes }) => `| ${against} | ${totalOf(changes) ? counts(changes) : 'No changes'} |`),
+        ...rows.map(({ label, changes }) => `| ${label} | ${totalOf(changes) ? counts(changes) : 'No changes'} |`),
       ]
     : []
 
-  return [...table, ...notes.flatMap((note) => ['', note]), ...rows.flatMap(({ changes, fileListLabel }) => renderFileList({ label: fileListLabel, changes }))]
+  return [...table, ...notes.flatMap((note) => ['', note]), ...rows.flatMap(({ changes, fileListTitle }) => renderFileList({ title: fileListTitle, changes }))]
 }
 
 async function upsertComment(body: string, token: string): Promise<void> {
