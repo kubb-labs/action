@@ -2,4 +2,4 @@
 '@kubb-labs/action': minor
 ---
 
-The snapshot comment uses GitHub Markdown and the words of `kubb generate`. One table compares the snapshot with the base branch and the previous snapshot: "1 added · 2 modified · 1 deleted". Each file list is a collapsed code block that marks a file `+` added, `~` modified, or `-` deleted. When a snapshot fails with a Kubb CLI that prints its diagnostics, each diagnostic is a GitHub alert, red for an error and yellow for a warning, with its `at`, `why`, `fix`, and docs rows. The end of the log moves into a collapsed section. With an older CLI the comment shows the log as before.
+The snapshot comment matches `kubb generate`: a table of added, modified, and deleted files, a collapsed file list, and one GitHub alert per diagnostic when a snapshot fails.

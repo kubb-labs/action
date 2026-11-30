@@ -136,7 +136,7 @@ test('summarizes and lists changes against the previous snapshot, linking its co
   expect(body).toContain(
     '| Previous snapshot at [`9f3e2a1`](https://github.com/kubb-labs/action/commit/9f3e2a1bbccdd00112233445566778899aabbcc) | 1 added · 1 modified · 1 deleted |',
   )
-  expect(body).toContain('```text\n+ models/PetStatus.ts\n~ clients/updatePet.ts\n- models/LegacyPetStatus.ts\n```')
+  expect(body).toContain('```diff\n+ models/PetStatus.ts\n! clients/updatePet.ts\n- models/LegacyPetStatus.ts\n```')
   expect(body).toContain('<summary>3 files changed since the previous snapshot</summary>')
 })
 

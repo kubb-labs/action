@@ -16,9 +16,9 @@ const MAX_LISTED_FILES = 50
 type Status = 'added' | 'changed' | 'removed'
 
 const STATUSES: ReadonlyArray<Status> = ['added', 'changed', 'removed']
-// The words `kubb generate` prints, and the mark each file gets in the comment's file list.
+// The words `kubb generate` prints, and each file's mark in a `diff` block: GitHub colors `+` green and `-` red.
 const STATUS_WORD: Record<Status, string> = { added: 'added', changed: 'modified', removed: 'deleted' }
-const STATUS_MARK: Record<Status, string> = { added: '+', changed: '~', removed: '-' }
+const STATUS_MARK: Record<Status, string> = { added: '+', changed: '!', removed: '-' }
 
 function commitLink(owner: string, repo: string, commit: string): string {
   return `[\`${commit.slice(0, 7)}\`](https://github.com/${owner}/${repo}/commit/${commit})`
@@ -48,7 +48,7 @@ function day(iso: string): string {
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
 
-/** A collapsed code block of the changed paths: `+` added, `~` modified, `-` deleted. */
+/** A collapsed `diff` block of the changed paths: `+` added, `!` modified, `-` deleted. */
 function renderFileList({ title, changes }: { title: string; changes: SnapshotChanges }): Array<string> {
   const lines = STATUSES.flatMap((status) => changes[status].map((path) => `${STATUS_MARK[status]} ${path.replaceAll('`', "'")}`))
   const omitted = lines.length - MAX_LISTED_FILES
@@ -59,7 +59,7 @@ function renderFileList({ title, changes }: { title: string; changes: SnapshotCh
     '<details>',
     `<summary>${plural(lines.length, 'file')} ${title}</summary>`,
     '',
-    '```text',
+    '```diff',
     ...lines.slice(0, MAX_LISTED_FILES),
     ...(omitted > 0 ? [`…and ${plural(omitted, 'more file')}. Install the package to see everything.`] : []),
     '```',
