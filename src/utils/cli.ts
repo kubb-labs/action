@@ -99,7 +99,7 @@ export function resolveKubbBinary(workingDirectory: string): { command: string; 
     return { command: localBinary, args: [] }
   }
 
-  return { command: 'npx', args: ['--yes', '--package', '@kubb/cli@^5.29.0', '--package', '@kubb/studio@^5.29.0', 'kubb'] }
+  return { command: 'npx', args: ['--yes', '--package', '@kubb/cli@^5.30.1', '--package', '@kubb/studio@^5.30.1', 'kubb'] }
 }
 
 /**
