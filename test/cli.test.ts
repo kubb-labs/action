@@ -44,7 +44,7 @@ describe('resolveKubbBinary', () => {
 
     expect(resolveKubbBinary(project)).toEqual({
       command: 'npx',
-      args: ['--yes', '--package', '@kubb/cli@^5.29.0', '--package', '@kubb/studio@^5.29.0', 'kubb'],
+      args: ['--yes', '--package', '@kubb/cli@^5.30.1', '--package', '@kubb/studio@^5.30.1', 'kubb'],
     })
   })
 })
