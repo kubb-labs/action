@@ -1,5 +1,11 @@
 # @kubb-labs/action
 
+## 0.7.1
+
+### Patch Changes
+
+- c164761: When the project has no Kubb installed, run Kubb 5.30.1 through `npx` instead of 5.29.0. Kubb Studio accepts Kubb 5.30.1 or later.
+
 ## 0.7.0
 
 ### Minor Changes
