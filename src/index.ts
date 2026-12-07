@@ -5,6 +5,7 @@ import Module from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { initConfig, updateComment, updateFailureComment } from './utils/github.js'
 import { parseFailureDiagnostics, releaseRunner, runSnapshot } from './utils/cli.js'
+import { installDependencies } from './utils/install.js'
 import { CommandError } from './utils/process.js'
 
 export async function run(): Promise<void> {
@@ -36,6 +37,8 @@ export async function run(): Promise<void> {
     core.info('Kubb configuration needs to merge before snapshot generation can run.')
     return
   }
+  // After initConfig: it switches branches and commits with `git add -A`, which must not pick up node_modules.
+  if (core.getInput('install') !== 'false') await installDependencies(process.cwd())
 
   const snapshot = await core
     .group('Kubb Studio snapshot', () =>

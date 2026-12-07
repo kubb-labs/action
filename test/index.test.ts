@@ -59,6 +59,9 @@ vi.mock('../src/utils/cli.js', async (importOriginal) => ({
   releaseRunner: vi.fn().mockResolvedValue(true),
 }))
 
+vi.mock('../src/utils/install.js', () => ({ installDependencies: vi.fn().mockResolvedValue(false) }))
+
+const { installDependencies } = await import('../src/utils/install.js')
 const { initConfig, updateComment, updateFailureComment } = await import('../src/utils/github.js')
 const { runSnapshot, releaseRunner } = await import('../src/utils/cli.js')
 const { run } = await import('../src/index.js')
@@ -67,6 +70,7 @@ beforeEach(() => {
   payload.action = 'synchronize'
   payload.pull_request = { number: 42 }
   for (const key of Object.keys(outputs)) delete outputs[key]
+  delete inputs.install
 })
 
 afterEach(() => {
@@ -98,6 +102,30 @@ describe('run', () => {
 
     await expect(run()).resolves.toBeUndefined()
     expect(runSnapshot).not.toHaveBeenCalled()
+  })
+
+  it('installs dependencies before the snapshot', async () => {
+    await run()
+
+    expect(installDependencies).toHaveBeenCalledWith(process.cwd())
+    expect(vi.mocked(installDependencies).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(runSnapshot).mock.invocationCallOrder[0]!)
+  })
+
+  it('skips the install when the install input is false', async () => {
+    inputs.install = 'false'
+
+    await run()
+
+    expect(installDependencies).not.toHaveBeenCalled()
+    expect(runSnapshot).toHaveBeenCalled()
+  })
+
+  it('does not install while the init pull request is pending, since initConfig commits with git add -A', async () => {
+    vi.mocked(initConfig).mockResolvedValueOnce(true)
+
+    await run()
+
+    expect(installDependencies).not.toHaveBeenCalled()
   })
 
   it('lets the CLI detect the CI runner identity, instead of passing an id itself', async () => {
