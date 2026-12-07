@@ -1,5 +1,5 @@
 ---
-'@kubb-labs/action': major
+'@kubb-labs/action': minor
 ---
 
 Call the Kubb Studio agent a runner, to match Kubb Studio and `kubb` 5.34.0.
