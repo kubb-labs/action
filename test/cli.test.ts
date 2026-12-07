@@ -9,7 +9,7 @@ vi.mock('../src/utils/tsdown.js', () => ({ provideTsdown: vi.fn() }))
 
 const { captureCommand } = await import('../src/utils/process.js')
 const { provideTsdown } = await import('../src/utils/tsdown.js')
-const { parseFailureDiagnostics, publicApiUrl, pullRequestMachineToken, releaseAgent, resolveKubbBinary, runSnapshot } = await import('../src/utils/cli.js')
+const { parseFailureDiagnostics, publicApiUrl, pullRequestMachineToken, releaseRunner, resolveKubbBinary, runSnapshot } = await import('../src/utils/cli.js')
 
 const tempDirs: Array<string> = []
 
@@ -44,7 +44,7 @@ describe('resolveKubbBinary', () => {
 
     expect(resolveKubbBinary(project)).toEqual({
       command: 'npx',
-      args: ['--yes', '--package', '@kubb/cli@^5.32.0', '--package', '@kubb/studio@^5.32.0', 'kubb'],
+      args: ['--yes', '--package', '@kubb/cli@^5.34.0', '--package', '@kubb/studio@^5.34.0', 'kubb'],
     })
   })
 })
@@ -62,16 +62,16 @@ describe('runSnapshot', () => {
         url: 'https://kubb.studio/packages/demo.tgz',
         snapshotIdUrl: 'https://kubb.studio/packages/snap-1/snapshot.tgz',
         expiresAt: '2026-01-08T00:00:00.000Z',
-        agentUrl: 'https://kubb.studio/agents/brave-otter',
+        runnerUrl: 'https://kubb.studio/runners/brave-otter',
       })}\n[four-walls-vanish] Disconnected from Studio\n`,
     )
 
     const snapshot = await runSnapshot({ workingDirectory: project, config: '/repo/kubb.config.ts', token: 'ci-token' })
 
-    expect(snapshot).toMatchObject({ id: 'snap-1', name: '@kubb/demo', editorUrl: 'https://kubb.studio/agents/brave-otter/editor' })
+    expect(snapshot).toMatchObject({ id: 'snap-1', name: '@kubb/demo', editorUrl: 'https://kubb.studio/runners/brave-otter/editor' })
     const [command, args, env] = vi.mocked(captureCommand).mock.calls[0]!
     expect(command).toBe(path.join(project, 'node_modules', '.bin', 'kubb'))
-    // No --id: the CLI detects the CI agent identity from the environment on its own.
+    // No --id: the CLI detects the CI runner identity from the environment on its own.
     expect(args).toEqual(['studio', 'snapshot', '--json', '--config', '/repo/kubb.config.ts', '--url', 'https://kubb.studio'])
     expect(env?.KUBB_TOKEN).toBe('ci-token')
     expect(info).toHaveBeenCalledWith(`Kubb Studio snapshot: binary=${command}, url=https://kubb.studio`)
@@ -81,7 +81,7 @@ describe('runSnapshot', () => {
     const project = makeProject(true)
     vi.spyOn(console, 'info').mockImplementation(() => {})
     vi.mocked(provideTsdown).mockResolvedValue('/tool-cache/kubb-tsdown/0.23.7/x64/node_modules/.bin')
-    vi.mocked(captureCommand).mockResolvedValue(JSON.stringify({ id: 'snap-1', agentUrl: 'https://kubb.studio/agents/brave-otter' }))
+    vi.mocked(captureCommand).mockResolvedValue(JSON.stringify({ id: 'snap-1', runnerUrl: 'https://kubb.studio/runners/brave-otter' }))
 
     await runSnapshot({ workingDirectory: project, config: '/repo/kubb.config.ts', token: 'ci-token' })
 
@@ -102,7 +102,7 @@ describe('runSnapshot', () => {
         url: 'https://kubb.studio/packages/demo.tgz',
         snapshotIdUrl: 'https://kubb.studio/packages/snap-1/snapshot.tgz',
         expiresAt: '2026-01-08T00:00:00.000Z',
-        agentUrl: 'https://kubb.studio/agents/brave-otter',
+        runnerUrl: 'https://kubb.studio/runners/brave-otter',
       }),
     )
 
@@ -142,7 +142,7 @@ describe('runSnapshot', () => {
         url: 'https://kubb.studio/packages/demo.tgz',
         snapshotIdUrl: 'https://kubb.studio/packages/snap-1/snapshot.tgz',
         expiresAt: '2026-01-08T00:00:00.000Z',
-        agentUrl: 'https://kubb.studio/agents/brave-otter',
+        runnerUrl: 'https://kubb.studio/runners/brave-otter',
         changes,
       }),
     )
@@ -167,21 +167,21 @@ describe('pullRequestMachineToken', () => {
 
 describe('publicApiUrl', () => {
   it.each([
-    ['the hosted Studio', {}, 'https://api.kubb.studio/v1/agents'],
-    ['the hosted Studio with a trailing slash', { KUBB_STUDIO_URL: 'https://kubb.studio/' }, 'https://api.kubb.studio/v1/agents'],
-    ['the dev Studio', { KUBB_STUDIO_URL: 'https://dev.kubb.studio' }, 'https://api.dev.kubb.studio/v1/agents'],
-    ['a self-hosted Studio', { KUBB_STUDIO_URL: 'https://studio.acme.dev' }, 'https://api.studio.acme.dev/v1/agents'],
-    ['a Studio on this machine', { KUBB_STUDIO_URL: 'http://localhost:3000' }, 'http://localhost:3000/v1/agents'],
+    ['the hosted Studio', {}, 'https://api.kubb.studio/v1/runners'],
+    ['the hosted Studio with a trailing slash', { KUBB_STUDIO_URL: 'https://kubb.studio/' }, 'https://api.kubb.studio/v1/runners'],
+    ['the dev Studio', { KUBB_STUDIO_URL: 'https://dev.kubb.studio' }, 'https://api.dev.kubb.studio/v1/runners'],
+    ['a self-hosted Studio', { KUBB_STUDIO_URL: 'https://studio.acme.dev' }, 'https://api.studio.acme.dev/v1/runners'],
+    ['a Studio on this machine', { KUBB_STUDIO_URL: 'http://localhost:3000' }, 'http://localhost:3000/v1/runners'],
   ])('resolves %s', (_label, env, expected) => {
-    expect(publicApiUrl('/agents', env)).toBe(expected)
+    expect(publicApiUrl('/runners', env)).toBe(expected)
   })
 
   it.each(['https://10.0.0.5', 'https://[2001:db8::10]'])('refuses %s, which has no api. hostname', (studioUrl) => {
-    expect(() => publicApiUrl('/agents', { KUBB_STUDIO_URL: studioUrl })).toThrow('has no api. hostname')
+    expect(() => publicApiUrl('/runners', { KUBB_STUDIO_URL: studioUrl })).toThrow('has no api. hostname')
   })
 })
 
-describe('releaseAgent', () => {
+describe('releaseRunner', () => {
   const fetchMock = vi.fn()
   const studio = (status: number) => fetchMock.mockResolvedValue(new Response(null, { status }))
 
@@ -191,25 +191,25 @@ describe('releaseAgent', () => {
   it('sends the machine token with the CI key in a header', async () => {
     studio(200)
 
-    await expect(releaseAgent({ token: 'ci-token', prNumber: 42 })).resolves.toBe(true)
+    await expect(releaseRunner({ token: 'ci-token', prNumber: 42 })).resolves.toBe(true)
 
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
-    expect(url).toBe('https://api.kubb.studio/v1/agents')
+    expect(url).toBe('https://api.kubb.studio/v1/runners')
     expect(init.method).toBe('DELETE')
     expect(init.headers).toMatchObject({ 'x-api-key': 'ci-token' })
     expect(JSON.parse(init.body as string)).toEqual({ machineToken: pullRequestMachineToken(42) })
   })
 
-  it('returns false when Studio has no such agent', async () => {
+  it('returns false when Studio has no such runner', async () => {
     studio(404)
 
-    await expect(releaseAgent({ token: 'ci-token', prNumber: 42 })).resolves.toBe(false)
+    await expect(releaseRunner({ token: 'ci-token', prNumber: 42 })).resolves.toBe(false)
   })
 
   it('throws on any other failure without echoing the key', async () => {
     studio(500)
 
-    await expect(releaseAgent({ token: 'ci-token', prNumber: 42 })).rejects.toThrow('HTTP 500')
+    await expect(releaseRunner({ token: 'ci-token', prNumber: 42 })).rejects.toThrow('HTTP 500')
   })
 })
 
