@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 
-export function runCommand(command: string, args: string[], env = process.env, cwd?: string): Promise<void> {
+export function runCommand(command: string, args: string[], { env = process.env, cwd }: { env?: NodeJS.ProcessEnv; cwd?: string } = {}): Promise<void> {
   return new Promise((resolveCommand, reject) => {
     const child = spawn(command, args, { cwd, env, stdio: 'inherit' })
     child.once('error', reject)

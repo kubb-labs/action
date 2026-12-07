@@ -42,7 +42,7 @@ describe('runCommand', () => {
   it('runs the command in the given folder', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'kubb-action-process-'))
     try {
-      await runCommand(process.execPath, ['-e', "require('node:fs').writeFileSync('cwd.txt', process.cwd())"], process.env, dir)
+      await runCommand(process.execPath, ['-e', "require('node:fs').writeFileSync('cwd.txt', process.cwd())"], { cwd: dir })
 
       expect(readFileSync(path.join(dir, 'cwd.txt'), 'utf8')).toBe(dir)
     } finally {

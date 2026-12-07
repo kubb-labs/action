@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@actions/core', () => ({
   info: vi.fn(),
@@ -11,7 +11,7 @@ vi.mock('@actions/core', () => ({
 vi.mock('../src/utils/process.js', () => ({ runCommand: vi.fn().mockResolvedValue(undefined) }))
 
 const { runCommand } = await import('../src/utils/process.js')
-const { findLockfile, installCommand, installDependencies, installEnv } = await import('../src/utils/install.js')
+const { findLockfile, installCommand, installDependencies, installEnv, isOnPath, readPackageJson } = await import('../src/utils/install.js')
 
 const tempDirs: Array<string> = []
 
@@ -26,29 +26,51 @@ function makeDir(files: Record<string, string> = {}): string {
 }
 
 const kubbPackage = JSON.stringify({ devDependencies: { kubb: '^5.34.0', '@kubb/plugin-ts': '^5.34.0' } })
+const berryLockfile = '__metadata:\n  version: 8\n'
+const classicLockfile = '# yarn lockfile v1\n'
+
+beforeEach(() => {
+  // An empty PATH, so no package manager counts as installed unless a test puts one there.
+  vi.stubEnv('PATH', makeDir())
+})
 
 afterEach(() => {
   vi.clearAllMocks()
+  vi.unstubAllEnvs()
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
+
+function calls(): Array<[string, Array<string>, string | undefined]> {
+  return vi.mocked(runCommand).mock.calls.map(([command, args, options]) => [command, args, options?.cwd])
+}
+
+describe('readPackageJson', () => {
+  it('names the file when package.json does not parse', () => {
+    const dir = makeDir({ 'package.json': '{ "name": ' })
+
+    expect(() => readPackageJson(dir)).toThrow(`Could not parse ${path.join(dir, 'package.json')}:`)
+  })
+
+  it('ignores a leading byte order mark, as npm does', () => {
+    expect(readPackageJson(makeDir({ 'package.json': '﻿{"name":"api"}' }))).toEqual({ name: 'api' })
+  })
 })
 
 describe('installCommand', () => {
   it('installs exactly what each lockfile pins', () => {
-    const dir = makeDir()
-    expect(installCommand(dir, { file: 'package-lock.json', manager: 'npm' })).toEqual({ command: 'npm', args: ['ci', '--no-audit', '--no-fund'] })
-    expect(installCommand(dir, { file: 'pnpm-lock.yaml', manager: 'pnpm' })).toEqual({ command: 'pnpm', args: ['install', '--frozen-lockfile'] })
-    expect(installCommand(dir, { file: 'bun.lock', manager: 'bun' })).toEqual({ command: 'bun', args: ['install', '--frozen-lockfile'] })
+    const root = makeDir()
+    expect(installCommand({ root, lockfile: { file: 'package-lock.json', manager: 'npm' } })).toEqual({
+      command: 'npm',
+      args: ['ci', '--no-audit', '--no-fund'],
+    })
+    expect(installCommand({ root, lockfile: { file: 'pnpm-lock.yaml', manager: 'pnpm' } })).toEqual({ command: 'pnpm', args: ['install', '--frozen-lockfile'] })
+    expect(installCommand({ root, lockfile: { file: 'bun.lock', manager: 'bun' } })).toEqual({ command: 'bun', args: ['install', '--frozen-lockfile'] })
   })
 
-  it('uses --frozen-lockfile for Yarn 1 and --immutable for Yarn 2 and later', () => {
+  it('tells Yarn 1 from Yarn 2 and later by the lockfile', () => {
     const lockfile = { file: 'yarn.lock', manager: 'yarn' } as const
-    expect(installCommand(makeDir({ 'package.json': '{}' }), lockfile).args).toEqual(['install', '--frozen-lockfile'])
-    expect(installCommand(makeDir({ 'package.json': JSON.stringify({ packageManager: 'yarn@1.22.22' }) }), lockfile).args).toEqual([
-      'install',
-      '--frozen-lockfile',
-    ])
-    expect(installCommand(makeDir({ 'package.json': JSON.stringify({ packageManager: 'yarn@4.5.0' }) }), lockfile).args).toEqual(['install', '--immutable'])
-    expect(installCommand(makeDir({ '.yarnrc.yml': '' }), lockfile).args).toEqual(['install', '--immutable'])
+    expect(installCommand({ root: makeDir({ 'yarn.lock': classicLockfile }), lockfile }).args).toEqual(['install', '--frozen-lockfile'])
+    expect(installCommand({ root: makeDir({ 'yarn.lock': berryLockfile }), lockfile }).args).toEqual(['install', '--immutable'])
   })
 })
 
@@ -56,7 +78,7 @@ describe('findLockfile', () => {
   it('finds the lockfile at the workspace root of a monorepo package', () => {
     const root = makeDir({ 'pnpm-lock.yaml': '', 'packages/api/package.json': kubbPackage })
 
-    expect(findLockfile(path.join(root, 'packages/api'), root)).toEqual({ root, lockfile: { file: 'pnpm-lock.yaml', manager: 'pnpm' } })
+    expect(findLockfile(path.join(root, 'packages/api'), root)).toMatchObject({ root, lockfile: { file: 'pnpm-lock.yaml', manager: 'pnpm' } })
   })
 
   it('stops at GITHUB_WORKSPACE', () => {
@@ -64,10 +86,28 @@ describe('findLockfile', () => {
 
     expect(findLockfile(path.join(outer, 'repo'), path.join(outer, 'repo'))).toBeUndefined()
   })
+
+  it('checks a working directory outside GITHUB_WORKSPACE, then stops', () => {
+    const outer = makeDir({ 'package-lock.json': '', 'elsewhere/package.json': kubbPackage, 'repo/.keep': '' })
+
+    expect(findLockfile(path.join(outer, 'elsewhere'), path.join(outer, 'repo'))).toBeUndefined()
+  })
+
+  it('keeps walking through a folder whose name starts with two dots', () => {
+    const root = makeDir({ 'package-lock.json': '', '..cache/api/package.json': kubbPackage })
+
+    expect(findLockfile(path.join(root, '..cache/api'), root)?.root).toBe(root)
+  })
+
+  it('prefers the lockfile packageManager names when a folder holds several', () => {
+    const root = makeDir({ 'pnpm-lock.yaml': '', 'package-lock.json': '', 'package.json': JSON.stringify({ packageManager: 'npm@11.0.0' }) })
+
+    expect(findLockfile(root, root)?.lockfile).toEqual({ file: 'package-lock.json', manager: 'npm' })
+  })
 })
 
 describe('installEnv', () => {
-  it('drops the action inputs and runtime tokens, so install scripts never see them', () => {
+  it('drops the action inputs and runtime tokens, so install scripts do not get them', () => {
     const env = installEnv({
       PATH: '/safe-chain/shims:/usr/bin',
       INPUT_TOKEN: 'kubb-key',
@@ -75,10 +115,24 @@ describe('installEnv', () => {
       ACTIONS_RUNTIME_TOKEN: 'runtime',
       ACTIONS_ID_TOKEN_REQUEST_URL: 'https://oidc',
       ACTIONS_STEP_DEBUG: 'true',
-      CI: 'true',
+      NPM_TOKEN: 'registry-token',
     })
 
-    expect(env).toEqual({ PATH: '/safe-chain/shims:/usr/bin', ACTIONS_STEP_DEBUG: 'true', CI: 'true', COREPACK_ENABLE_DOWNLOAD_PROMPT: '0' })
+    expect(env).toEqual({
+      PATH: '/safe-chain/shims:/usr/bin',
+      ACTIONS_STEP_DEBUG: 'true',
+      NPM_TOKEN: 'registry-token',
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0',
+    })
+  })
+})
+
+describe('isOnPath', () => {
+  it('finds a command in one of the PATH folders', () => {
+    const bin = makeDir({ pnpm: '' })
+
+    expect(isOnPath('pnpm', { PATH: [makeDir(), bin].join(path.delimiter) })).toBe(true)
+    expect(isOnPath('yarn', { PATH: bin })).toBe(false)
   })
 })
 
@@ -91,8 +145,19 @@ describe('installDependencies', () => {
   })
 
   it('skips a repository with no package.json', async () => {
-    await expect(installDependencies(makeDir())).resolves.toBe(false)
+    const dir = makeDir()
+    vi.stubEnv('GITHUB_WORKSPACE', dir)
+
+    await expect(installDependencies(dir)).resolves.toBe(false)
     expect(runCommand).not.toHaveBeenCalled()
+  })
+
+  it('installs when only the root package.json of a monorepo lists Kubb', async () => {
+    const root = makeDir({ 'package.json': kubbPackage, 'package-lock.json': '', 'api/kubb.config.ts': '' })
+    vi.stubEnv('GITHUB_WORKSPACE', root)
+
+    await expect(installDependencies(path.join(root, 'api'))).resolves.toBe(true)
+    expect(calls()).toEqual([['npm', ['ci', '--no-audit', '--no-fund'], root]])
   })
 
   it('skips the install when an earlier step installed dependencies', async () => {
@@ -102,47 +167,78 @@ describe('installDependencies', () => {
     expect(runCommand).not.toHaveBeenCalled()
   })
 
+  it('skips the install when the workspace root has node_modules but the package has none', async () => {
+    const root = makeDir({ 'pnpm-lock.yaml': '', 'node_modules/.keep': '', 'packages/api/package.json': kubbPackage })
+    vi.stubEnv('GITHUB_WORKSPACE', root)
+
+    await expect(installDependencies(path.join(root, 'packages/api'))).resolves.toBe(false)
+    expect(runCommand).not.toHaveBeenCalled()
+  })
+
   it('runs npm ci by name in the lockfile folder, without the action inputs', async () => {
     vi.stubEnv('INPUT_TOKEN', 'kubb-key')
     const dir = makeDir({ 'package.json': kubbPackage, 'package-lock.json': '' })
 
     await expect(installDependencies(dir)).resolves.toBe(true)
 
-    expect(runCommand).toHaveBeenCalledTimes(1)
-    const [command, args, env, cwd] = vi.mocked(runCommand).mock.calls[0]!
-    expect([command, args, cwd]).toEqual(['npm', ['ci', '--no-audit', '--no-fund'], dir])
-    expect(env).not.toHaveProperty('INPUT_TOKEN')
-    vi.unstubAllEnvs()
+    expect(calls()).toEqual([['npm', ['ci', '--no-audit', '--no-fund'], dir]])
+    expect(vi.mocked(runCommand).mock.calls[0]?.[2]?.env).not.toHaveProperty('INPUT_TOKEN')
   })
 
-  it('turns on corepack before a pnpm install at the monorepo root', async () => {
-    const root = makeDir({ 'pnpm-lock.yaml': '', 'packages/api/package.json': kubbPackage })
+  it('enables only the manager packageManager names when it is not on PATH', async () => {
+    const root = makeDir({ 'pnpm-lock.yaml': '', 'package.json': JSON.stringify({ packageManager: 'pnpm@10.4.0' }), 'packages/api/package.json': kubbPackage })
     vi.stubEnv('GITHUB_WORKSPACE', root)
 
     await installDependencies(path.join(root, 'packages/api'))
 
-    expect(vi.mocked(runCommand).mock.calls.map(([command, args, , cwd]) => [command, args, cwd])).toEqual([
-      ['corepack', ['enable'], undefined],
+    expect(calls()).toEqual([
+      ['corepack', ['enable', 'pnpm'], undefined],
       ['pnpm', ['install', '--frozen-lockfile'], root],
     ])
-    vi.unstubAllEnvs()
   })
 
-  it('still installs when corepack is missing, in case pnpm is on PATH', async () => {
-    vi.mocked(runCommand).mockRejectedValueOnce(new Error('spawn corepack ENOENT'))
+  it('uses a manager already on PATH without corepack', async () => {
+    vi.stubEnv('PATH', makeDir({ pnpm: '' }))
+    const dir = makeDir({ 'pnpm-lock.yaml': '', 'package.json': JSON.stringify({ ...JSON.parse(kubbPackage), packageManager: 'pnpm@10.4.0' }) })
+
+    await installDependencies(dir)
+
+    expect(calls()).toEqual([['pnpm', ['install', '--frozen-lockfile'], dir]])
+  })
+
+  it('leaves corepack alone when packageManager is not set', async () => {
     const dir = makeDir({ 'package.json': kubbPackage, 'pnpm-lock.yaml': '' })
 
+    await installDependencies(dir)
+
+    expect(calls()).toEqual([['pnpm', ['install', '--frozen-lockfile'], dir]])
+  })
+
+  it('installs Yarn 2 and later with --immutable through corepack', async () => {
+    const dir = makeDir({ 'yarn.lock': berryLockfile, 'package.json': JSON.stringify({ ...JSON.parse(kubbPackage), packageManager: 'yarn@4.5.0' }) })
+
+    await installDependencies(dir)
+
+    expect(calls()).toEqual([
+      ['corepack', ['enable', 'yarn'], undefined],
+      ['yarn', ['install', '--immutable'], dir],
+    ])
+  })
+
+  it('still installs when corepack fails, in case the manager resolves anyway', async () => {
+    vi.mocked(runCommand).mockRejectedValueOnce(new Error('spawn corepack ENOENT'))
+    const dir = makeDir({ 'pnpm-lock.yaml': '', 'package.json': JSON.stringify({ ...JSON.parse(kubbPackage), packageManager: 'pnpm@10.4.0' }) })
+
     await expect(installDependencies(dir)).resolves.toBe(true)
-    expect(vi.mocked(runCommand).mock.calls.at(-1)?.[0]).toBe('pnpm')
+    expect(calls().at(-1)?.[0]).toBe('pnpm')
   })
 
   it('fails with a next step when there is no lockfile', async () => {
     const dir = makeDir({ 'package.json': kubbPackage })
     vi.stubEnv('GITHUB_WORKSPACE', dir)
 
-    await expect(installDependencies(dir)).rejects.toThrow(/no lockfile was found/)
+    await expect(installDependencies(dir)).rejects.toThrow('Commit a lockfile, or install dependencies in a step before this action.')
     expect(runCommand).not.toHaveBeenCalled()
-    vi.unstubAllEnvs()
   })
 
   it('says how to install manually when the install fails', async () => {
@@ -150,7 +246,7 @@ describe('installDependencies', () => {
     const dir = makeDir({ 'package.json': kubbPackage, 'package-lock.json': '' })
 
     await expect(installDependencies(dir)).rejects.toThrow(
-      'Could not install dependencies with npm ci --no-audit --no-fund: npm exited with 1. Install them in a step before this action and set `install: false`.',
+      'Could not install dependencies with npm ci --no-audit --no-fund: npm exited with 1. Install them in a step before this action.',
     )
   })
 })
