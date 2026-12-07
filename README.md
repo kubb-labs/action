@@ -84,31 +84,37 @@ without a push. When a snapshot fails, the comment shows the error and links the
 
 ## Dependencies
 
-`kubb.config.ts` imports its plugins, such as `@kubb/plugin-ts`, so they must be installed. When
-`dependencies` or `devDependencies` in `package.json` in `working-directory`, or in the one next to
-the lockfile, lists `kubb` or an `@kubb/*` package and `node_modules` is missing, the action installs from the closest lockfile, up to the
-repository root:
+`kubb.config.ts` imports its plugins, such as `@kubb/plugin-ts`, so they must be installed. The
+action installs them from the closest lockfile, up to the repository root, when both are true:
 
-| Lockfile                                   | Command                                                                                                                             |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `package-lock.json`, `npm-shrinkwrap.json` | `npm ci --no-audit --no-fund`                                                                                                       |
-| `pnpm-lock.yaml`                           | `pnpm install --frozen-lockfile`                                                                                                    |
-| `yarn.lock`                                | `yarn install --immutable` when `yarn.lock` has a `__metadata` entry (Yarn 2 and later), otherwise `yarn install --frozen-lockfile` |
-| `bun.lock`, `bun.lockb`                    | `bun install --frozen-lockfile`                                                                                                     |
+- `dependencies` or `devDependencies` lists `kubb` or an `@kubb/*` package, in the `package.json` of
+  `working-directory` or the one next to the lockfile.
+- `node_modules` is missing.
 
-When one folder holds several lockfiles, the action uses the one `packageManager` in `package.json`
-names. The install uses the versions the lockfile pins, and the action then runs that `kubb`, also
-when a workspace hoists it to the root.
+| Lockfile                                   | Command                                       |
+| ------------------------------------------ | --------------------------------------------- |
+| `package-lock.json`, `npm-shrinkwrap.json` | `npm ci --no-audit --no-fund`                 |
+| `pnpm-lock.yaml`                           | `pnpm install --frozen-lockfile`              |
+| `yarn.lock` with a `__metadata` entry      | `yarn install --immutable` (Yarn 2 and later) |
+| `yarn.lock` without one                    | `yarn install --frozen-lockfile` (Yarn 1)     |
+| `bun.lock`, `bun.lockb`                    | `bun install --frozen-lockfile`               |
+
+When a folder holds several lockfiles, the action picks the one for the manager that
+`packageManager` in `package.json` names. After the install, the action runs the `kubb` the
+lockfile pins, including one a workspace hoists to its root.
 
 - The action takes pnpm, Yarn, and Bun from `PATH`, where a setup step such as `pnpm/action-setup`
   puts them. When `packageManager` names pnpm or Yarn and it isn't on `PATH`, the action runs
-  `corepack enable` for that manager, and its shim stays for later steps.
+  `corepack enable` for that manager. The shim stays for later steps.
 - Yarn 2 and later need `nodeLinker: node-modules` in `.yarnrc.yml`, because Kubb does not load
   plugins through Plug'n'Play.
-- Install scripts don't get `INPUT_*` variables, such as `token` and `github-token`, or `ACTIONS_*`
-  token and URL variables. They do get the rest of the step's environment, such as a `GITHUB_TOKEN`
-  set in `env:`, and they run as the same user as the action. Install in an earlier step if you
-  don't trust them, and keep secrets out of the job's `env:`.
+
+> [!WARNING]
+> Install scripts run as the same user as the action. The action removes `INPUT_*` variables, such
+> as `token` and `github-token`, and the `ACTIONS_*` token and URL variables from their
+> environment, but they get the rest, such as a `GITHUB_TOKEN` set in `env:`. Keep secrets out of
+> the job's `env:`, and install in an earlier step if you don't trust your dependencies' install
+> scripts.
 
 If an earlier step already installed dependencies, the action skips the install. For faster runs,
 install them yourself with a cache. This example is for npm. With pnpm, Yarn, or Bun, use that
@@ -133,8 +139,9 @@ commit one or to install dependencies in an earlier step.
 
 The action runs `npm`, `npx`, `pnpm`, `yarn`, and `bun` by name from `PATH`, so a malware scanner
 that shims them, such as [Aikido Safe Chain](https://github.com/AikidoSec/safe-chain), checks the
-packages they install. The pnpm or Yarn release that corepack downloads is not checked, so install
-it with a pinned setup step if you need that covered. Install Safe Chain in a step before the action, then verify it:
+packages they install. The pnpm or Yarn release that corepack downloads is not checked. To check
+it too, install pnpm or Yarn with a setup step instead. Install Safe Chain in a step before the
+action, then verify it:
 
 ```yaml
 - uses: actions/checkout@v5
