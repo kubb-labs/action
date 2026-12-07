@@ -39,6 +39,14 @@ describe('resolveKubbBinary', () => {
     expect(resolveKubbBinary(project)).toEqual({ command: path.join(project, 'node_modules', '.bin', 'kubb'), args: [] })
   })
 
+  it('finds a kubb that a workspace hoists to the lockfile folder', () => {
+    const root = makeProject(true)
+    writeFileSync(path.join(root, 'package-lock.json'), '{}')
+    mkdirSync(path.join(root, 'packages', 'api'), { recursive: true })
+
+    expect(resolveKubbBinary(path.join(root, 'packages', 'api'))).toEqual({ command: path.join(root, 'node_modules', '.bin', 'kubb'), args: [] })
+  })
+
   it('falls back to npx with both @kubb/cli and @kubb/studio when the project has no local kubb', () => {
     const project = makeProject(false)
 
