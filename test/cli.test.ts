@@ -26,6 +26,7 @@ function makeProject(withLocalBinary: boolean): string {
 }
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   vi.clearAllMocks()
   for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
@@ -43,6 +44,7 @@ describe('resolveKubbBinary', () => {
     const root = makeProject(true)
     writeFileSync(path.join(root, 'package-lock.json'), '{}')
     mkdirSync(path.join(root, 'packages', 'api'), { recursive: true })
+    vi.stubEnv('GITHUB_WORKSPACE', root)
 
     expect(resolveKubbBinary(path.join(root, 'packages', 'api'))).toEqual({ command: path.join(root, 'node_modules', '.bin', 'kubb'), args: [] })
   })
