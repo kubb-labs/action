@@ -26,6 +26,7 @@ function makeProject(withLocalBinary: boolean): string {
 }
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   vi.clearAllMocks()
   for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
@@ -37,6 +38,15 @@ describe('resolveKubbBinary', () => {
     const project = makeProject(true)
 
     expect(resolveKubbBinary(project)).toEqual({ command: path.join(project, 'node_modules', '.bin', 'kubb'), args: [] })
+  })
+
+  it('finds a kubb that a workspace hoists to the lockfile folder', () => {
+    const root = makeProject(true)
+    writeFileSync(path.join(root, 'package-lock.json'), '{}')
+    mkdirSync(path.join(root, 'packages', 'api'), { recursive: true })
+    vi.stubEnv('GITHUB_WORKSPACE', root)
+
+    expect(resolveKubbBinary(path.join(root, 'packages', 'api'))).toEqual({ command: path.join(root, 'node_modules', '.bin', 'kubb'), args: [] })
   })
 
   it('falls back to npx with both @kubb/cli and @kubb/studio when the project has no local kubb', () => {

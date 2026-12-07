@@ -1,12 +1,13 @@
 import { CommandError } from '../src/utils/process.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const inputs: Record<string, string> = { token: 'ci-token', config: 'kubb.config.ts' }
+const inputs: Record<string, string> = { token: 'ci-token', config: 'kubb.config.ts', install: 'true' }
 const outputs: Record<string, string> = {}
 const setFailed = vi.fn()
 
 vi.mock('@actions/core', () => ({
   getInput: vi.fn((name: string) => inputs[name] ?? ''),
+  getBooleanInput: vi.fn((name: string) => inputs[name] === 'true'),
   setSecret: vi.fn(),
   setOutput: vi.fn((name: string, value: string) => {
     outputs[name] = value
@@ -59,6 +60,9 @@ vi.mock('../src/utils/cli.js', async (importOriginal) => ({
   releaseRunner: vi.fn().mockResolvedValue(true),
 }))
 
+vi.mock('../src/utils/install.js', () => ({ installDependencies: vi.fn().mockResolvedValue(false) }))
+
+const { installDependencies } = await import('../src/utils/install.js')
 const { initConfig, updateComment, updateFailureComment } = await import('../src/utils/github.js')
 const { runSnapshot, releaseRunner } = await import('../src/utils/cli.js')
 const { run } = await import('../src/index.js')
@@ -67,6 +71,7 @@ beforeEach(() => {
   payload.action = 'synchronize'
   payload.pull_request = { number: 42 }
   for (const key of Object.keys(outputs)) delete outputs[key]
+  inputs.install = 'true'
 })
 
 afterEach(() => {
@@ -98,6 +103,39 @@ describe('run', () => {
 
     await expect(run()).resolves.toBeUndefined()
     expect(runSnapshot).not.toHaveBeenCalled()
+  })
+
+  it('installs dependencies before the snapshot', async () => {
+    await run()
+
+    expect(installDependencies).toHaveBeenCalledWith(process.cwd())
+    expect(vi.mocked(installDependencies).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(runSnapshot).mock.invocationCallOrder[0]!)
+  })
+
+  it('skips the install when the install input is false', async () => {
+    inputs.install = 'false'
+
+    await run()
+
+    expect(installDependencies).not.toHaveBeenCalled()
+    expect(runSnapshot).toHaveBeenCalled()
+  })
+
+  it('reports a failed install on the pull request, like a failed snapshot', async () => {
+    vi.mocked(installDependencies).mockRejectedValueOnce(new Error('Could not install dependencies with npm ci'))
+
+    await expect(run()).rejects.toThrow('Could not install dependencies with npm ci')
+
+    expect(updateFailureComment).toHaveBeenCalledWith('Could not install dependencies with npm ci', expect.any(String), undefined)
+    expect(runSnapshot).not.toHaveBeenCalled()
+  })
+
+  it('does not install while the init pull request is pending, since initConfig commits with git add -A', async () => {
+    vi.mocked(initConfig).mockResolvedValueOnce(true)
+
+    await run()
+
+    expect(installDependencies).not.toHaveBeenCalled()
   })
 
   it('lets the CLI detect the CI runner identity, instead of passing an id itself', async () => {

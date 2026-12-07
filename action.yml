@@ -20,6 +20,10 @@ inputs:
     description: Path to the Kubb config file, relative to working-directory
     default: kubb.config.ts
     required: false
+  install:
+    description: Install the repository's dependencies from its lockfile when package.json lists Kubb and node_modules is missing. Set to false to never install
+    default: 'true'
+    required: false
   package-name:
     description: Package name for the snapshot tarball. Defaults to the name in package.json
     required: false

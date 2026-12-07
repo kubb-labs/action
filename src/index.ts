@@ -5,6 +5,7 @@ import Module from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { initConfig, updateComment, updateFailureComment } from './utils/github.js'
 import { parseFailureDiagnostics, releaseRunner, runSnapshot } from './utils/cli.js'
+import { installDependencies } from './utils/install.js'
 import { CommandError } from './utils/process.js'
 
 export async function run(): Promise<void> {
@@ -36,9 +37,10 @@ export async function run(): Promise<void> {
     core.info('Kubb configuration needs to merge before snapshot generation can run.')
     return
   }
-
-  const snapshot = await core
-    .group('Kubb Studio snapshot', () =>
+  const snapshot = await (async () => {
+    // After initConfig: it switches branches and commits with `git add -A`, which must not pick up node_modules.
+    if (core.getBooleanInput('install')) await installDependencies(process.cwd())
+    return core.group('Kubb Studio snapshot', () =>
       runSnapshot({
         workingDirectory: process.cwd(),
         config,
@@ -47,16 +49,16 @@ export async function run(): Promise<void> {
         packageVersion: core.getInput('package-version') || undefined,
       }),
     )
-    .catch(async (error: unknown) => {
-      const message = (error instanceof Error ? error.message : String(error)).replaceAll(apiKey, '***')
-      // A `--json` run prints its diagnostics on stdout when it fails. The key is redacted from them too.
-      const diagnostics = error instanceof CommandError ? parseFailureDiagnostics(error.stdout.replaceAll(apiKey, '***')) : undefined
-      // Best effort: a failed comment must not hide the snapshot failure itself.
-      await updateFailureComment(message, githubToken, diagnostics).catch((commentError: unknown) =>
-        core.warning(`Could not report the failure on the pull request: ${String(commentError)}`),
-      )
-      throw error
-    })
+  })().catch(async (error: unknown) => {
+    const message = (error instanceof Error ? error.message : String(error)).replaceAll(apiKey, '***')
+    // A `--json` run prints its diagnostics on stdout when it fails. The key is redacted from them too.
+    const diagnostics = error instanceof CommandError ? parseFailureDiagnostics(error.stdout.replaceAll(apiKey, '***')) : undefined
+    // Best effort: a failed comment must not hide the snapshot failure itself.
+    await updateFailureComment(message, githubToken, diagnostics).catch((commentError: unknown) =>
+      core.warning(`Could not report the failure on the pull request: ${String(commentError)}`),
+    )
+    throw error
+  })
 
   core.info(
     [

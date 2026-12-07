@@ -15,8 +15,8 @@ requests because their secrets are unavailable.
 
 It runs `kubb studio snapshot`, the same command any CI can run directly (GitLab, Bitbucket,
 Jenkins, and others). This action handles the GitHub-specific parts: opening an init pull request
-when a repository has no `kubb.config.ts` yet, posting the snapshot as a pull-request comment, and
-providing tsdown when the repository has none.
+when a repository has no `kubb.config.ts` yet, installing the repository's dependencies, posting
+the snapshot as a pull-request comment, and providing tsdown when the repository has none.
 
 ```yaml
 name: Kubb snapshot
@@ -81,3 +81,88 @@ Snapshots expire after a week, so add a `schedule` trigger if the base branch ca
 without a push. When a snapshot fails, the comment shows the error and links the run. See the
 [Kubb Studio guide](https://kubb.dev/docs/5.x/integrations/studio) and the
 [GitHub Actions guide](https://kubb.dev/docs/5.x/integrations/github-actions).
+
+## Dependencies
+
+`kubb.config.ts` imports its plugins, such as `@kubb/plugin-ts`, so they must be installed. The
+action installs them from the closest lockfile, up to the repository root, when both are true:
+
+- `dependencies` or `devDependencies` lists `kubb` or an `@kubb/*` package, in the `package.json` of
+  `working-directory` or the one next to the lockfile.
+- `node_modules` is missing.
+
+| Lockfile                                   | Command                                       |
+| ------------------------------------------ | --------------------------------------------- |
+| `package-lock.json`, `npm-shrinkwrap.json` | `npm ci --no-audit --no-fund`                 |
+| `pnpm-lock.yaml`                           | `pnpm install --frozen-lockfile`              |
+| `yarn.lock` with a `__metadata` entry      | `yarn install --immutable` (Yarn 2 and later) |
+| `yarn.lock` without one                    | `yarn install --frozen-lockfile` (Yarn 1)     |
+| `bun.lock`, `bun.lockb`                    | `bun install --frozen-lockfile`               |
+
+When a folder holds several lockfiles, the action picks the one for the manager that
+`packageManager` in `package.json` names. After the install, the action runs the `kubb` the
+lockfile pins, including one a workspace hoists to its root.
+
+- The action takes pnpm, Yarn, and Bun from `PATH`, where a setup step such as `pnpm/action-setup`
+  puts them. When `packageManager` names pnpm or Yarn and it isn't on `PATH`, the action runs
+  `corepack enable` for that manager. The shim stays for later steps.
+- Yarn 2 and later need `nodeLinker: node-modules` in `.yarnrc.yml`, because Kubb does not load
+  plugins through Plug'n'Play.
+
+> [!WARNING]
+> Install scripts run as the same user as the action. The action removes `INPUT_*` variables, such
+> as `token` and `github-token`, and the `ACTIONS_*` token and URL variables from their
+> environment, but they get the rest, such as a `GITHUB_TOKEN` set in `env:`. Keep secrets out of
+> the job's `env:`, and install in an earlier step if you don't trust your dependencies' install
+> scripts.
+
+If an earlier step already installed dependencies, the action skips the install. For faster runs,
+install them yourself with a cache. This example is for npm. With pnpm, Yarn, or Bun, use that
+manager's setup step and install command instead:
+
+```yaml
+- uses: actions/checkout@v5
+- uses: actions/setup-node@v5
+  with:
+    node-version: 24
+    cache: npm
+- run: npm ci
+- uses: kubb-labs/action@v0
+  with:
+    token: ${{ secrets.KUBB_TOKEN }}
+```
+
+Set `install: false` to turn the install off. Without a lockfile, the action stops and asks you to
+commit one or to install dependencies in an earlier step.
+
+### Supply-chain protection
+
+The action runs `npm`, `npx`, `pnpm`, `yarn`, and `bun` by name from `PATH`, so a malware scanner
+that shims them, such as [Aikido Safe Chain](https://github.com/AikidoSec/safe-chain), checks the
+packages they install. The pnpm or Yarn release that corepack downloads is not checked. To check
+it too, install pnpm or Yarn with a setup step instead. Install Safe Chain in a step before the
+action, then verify the shim of each package manager the action runs: npm, npx for the fallback when there is
+no local `kubb`, and the one your lockfile uses. Safe Chain shims each manager separately, so a working npm shim does not mean the
+pnpm one works. With pnpm or Yarn, install it with a setup step before this check.
+
+```yaml
+- uses: actions/checkout@v5
+- uses: pnpm/action-setup@v4
+- name: Install Safe Chain
+  run: |
+    curl -fsSL https://github.com/AikidoSec/safe-chain/releases/download/1.5.20/install-safe-chain.sh -o /tmp/install-safe-chain.sh
+    echo "0ad25efe15d1fa56105157a454d647223e78eb0c53d1f85e3d10afcd722e7bfd  /tmp/install-safe-chain.sh" | sha256sum -c -
+    sh /tmp/install-safe-chain.sh --ci
+- name: Verify Safe Chain
+  # Each line fails unless that manager's shim reports success. Keep npm, and add the manager your
+  # lockfile uses, such as pnpm.
+  run: |
+    npm safe-chain-verify | grep -F 'OK: Safe-chain works!'
+    # Check that npx is the shim before running it, or npx would fetch a registry package.
+    test "$(command -v npx)" = "$(dirname "$(command -v npm)")/npx"
+    npx safe-chain-verify | grep -F 'OK: Safe-chain works!'
+    pnpm safe-chain-verify | grep -F 'OK: Safe-chain works!'
+- uses: kubb-labs/action@v0
+  with:
+    token: ${{ secrets.KUBB_TOKEN }}
+```
