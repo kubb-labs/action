@@ -85,19 +85,29 @@ without a push. When a snapshot fails, the comment shows the error and links the
 ## Dependencies
 
 `kubb.config.ts` imports its plugins, such as `@kubb/plugin-ts`, so they must be installed. When
-`package.json` lists `kubb` or an `@kubb/*` package and `node_modules` is missing, the action
-installs from the closest lockfile, up to the repository root:
+`package.json` in `working-directory`, or the one next to the lockfile, lists `kubb` or an `@kubb/*`
+package and `node_modules` is missing, the action installs from the closest lockfile, up to the
+repository root:
 
 | Lockfile                                   | Command                                                                                    |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| `package-lock.json`, `npm-shrinkwrap.json` | `npm ci`                                                                                   |
+| `package-lock.json`, `npm-shrinkwrap.json` | `npm ci --no-audit --no-fund`                                                              |
 | `pnpm-lock.yaml`                           | `pnpm install --frozen-lockfile`                                                           |
 | `yarn.lock`                                | `yarn install --frozen-lockfile` for Yarn 1, `yarn install --immutable` for later versions |
 | `bun.lock`, `bun.lockb`                    | `bun install --frozen-lockfile`                                                            |
 
-The install uses the versions the lockfile pins, so the snapshot runs the same Kubb and plugins as a
-local `kubb generate`. For pnpm and Yarn, the action runs `corepack enable` first. Install scripts
-never see the action's inputs, such as `token`.
+When one folder holds several lockfiles, the action uses the one `packageManager` in `package.json`
+names. The install uses the versions the lockfile pins, and the action then runs that `kubb`, also
+when a workspace hoists it to the root.
+
+- The action takes pnpm, Yarn, and Bun from `PATH`, where a setup step such as `pnpm/action-setup`
+  puts them. When `packageManager` names pnpm or Yarn and it isn't on `PATH`, the action runs
+  `corepack enable` for that manager, and its shim stays for later steps.
+- Yarn 2 and later need `nodeLinker: node-modules` in `.yarnrc.yml`, because Kubb does not load
+  plugins through Plug'n'Play.
+- The action does not pass its inputs, such as `token`, to install scripts. The scripts still run as
+  the same user as the action. If you don't trust your dependencies' install scripts, install in an
+  earlier step.
 
 If an earlier step already installed dependencies, the action skips the install. For faster runs,
 install them yourself with a cache:
@@ -119,9 +129,10 @@ commit one or to install dependencies in an earlier step.
 
 ### Supply-chain protection
 
-The action runs `npm`, `pnpm`, `yarn`, and `npx` by name from `PATH`, so a malware scanner that
-shims them, such as [Aikido Safe Chain](https://github.com/AikidoSec/safe-chain), checks every
-package it installs. Install Safe Chain in a step before the action:
+The action runs `npm`, `npx`, `pnpm`, `yarn`, and `bun` by name from `PATH`, so a malware scanner
+that shims them, such as [Aikido Safe Chain](https://github.com/AikidoSec/safe-chain), checks the
+packages they install. The pnpm or Yarn release that corepack downloads is not checked, so install
+it with a pinned setup step if you need that covered. Install Safe Chain in a step before the action:
 
 ```yaml
 - uses: actions/checkout@v5
