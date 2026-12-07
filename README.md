@@ -10,7 +10,7 @@
 # Kubb GitHub Action
 
 The Kubb GitHub Action generates a package snapshot from CI and publishes it to Kubb Studio. It
-reuses one CI agent per pull request, updates one pull-request comment, and skips fork pull
+reuses one CI runner per pull request, updates one pull-request comment, and skips fork pull
 requests because their secrets are unavailable.
 
 It runs `kubb studio snapshot`, the same command any CI can run directly (GitLab, Bitbucket,
@@ -23,7 +23,7 @@ name: Kubb snapshot
 
 on:
   pull_request:
-    # `closed` deletes the pull request's Studio agent. GitHub leaves it out by default.
+    # `closed` deletes the pull request's Studio runner. GitHub leaves it out by default.
     types: [opened, synchronize, reopened, closed]
   # Snapshots of main are what pull requests compare with.
   push:
@@ -47,7 +47,7 @@ The repository needs `KUBB_TOKEN` in Actions secrets: an organization CI API key
 `x-api-key`. Set `KUBB_STUDIO_URL` only for a self-hosted Studio deployment; the default is
 `https://kubb.studio`.
 
-When a pull request closes, the action deletes its CI agent through Studio's public API: `DELETE /v1/agents` on
+When a pull request closes, the action deletes its CI runner through Studio's public API: `DELETE /v1/runners` on
 the `KUBB_STUDIO_URL` host with `api.` in front, such as `https://api.kubb.studio` for `https://kubb.studio` and
 `https://api.dev.kubb.studio` for `https://dev.kubb.studio`.
 
@@ -74,8 +74,8 @@ shows what changed in the generated files, each with a collapsed file list:
 | **Changes against `main`**              | The latest snapshot of the pull request's base branch | The workflow running on pushes to that branch    |
 | **Changes since the previous snapshot** | The previous snapshot on the same pull request        | Nothing: the first push reports a first snapshot |
 
-When a pull request closes, the action deletes its Studio agent. If that fails, it logs a warning
-and Studio's idle cleanup removes the agent later.
+When a pull request closes, the action deletes its Studio runner. If that fails, it logs a warning
+and Studio's idle cleanup removes the runner later.
 
 Snapshots expire after a week, so add a `schedule` trigger if the base branch can go a week
 without a push. When a snapshot fails, the comment shows the error and links the run. See the

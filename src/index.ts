@@ -4,7 +4,7 @@ import { delimiter, resolve } from 'node:path'
 import Module from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { initConfig, updateComment, updateFailureComment } from './utils/github.js'
-import { parseFailureDiagnostics, releaseAgent, runSnapshot } from './utils/cli.js'
+import { parseFailureDiagnostics, releaseRunner, runSnapshot } from './utils/cli.js'
 import { CommandError } from './utils/process.js'
 
 export async function run(): Promise<void> {
@@ -16,10 +16,10 @@ export async function run(): Promise<void> {
     const apiKey = core.getInput('token', { required: true })
     core.setSecret(apiKey)
     // Best effort: a failed cleanup must not fail the closed pull request's workflow. The nightly
-    // idle cleanup in Studio removes the agent later anyway.
-    await releaseAgent({ token: apiKey, prNumber: context.payload.pull_request.number })
-      .then((deleted) => core.info(deleted ? 'Deleted the Kubb Studio agent of this pull request.' : 'No Kubb Studio agent to delete for this pull request.'))
-      .catch((error: unknown) => core.warning(`Could not delete the Kubb Studio agent: ${String(error)}`))
+    // idle cleanup in Studio removes the runner later anyway.
+    await releaseRunner({ token: apiKey, prNumber: context.payload.pull_request.number })
+      .then((deleted) => core.info(deleted ? 'Deleted the Kubb Studio runner of this pull request.' : 'No Kubb Studio runner to delete for this pull request.'))
+      .catch((error: unknown) => core.warning(`Could not delete the Kubb Studio runner: ${String(error)}`))
     return
   }
   process.chdir(resolve(process.cwd(), core.getInput('working-directory') || '.'))
@@ -63,7 +63,7 @@ export async function run(): Promise<void> {
       'Snapshot published',
       `  Package: ${snapshot.name ?? '(unnamed)'}@${snapshot.version ?? '0.0.0'}`,
       `  Tarball: ${snapshot.url}`,
-      `  Agent: ${snapshot.agentUrl}`,
+      `  Runner: ${snapshot.runnerUrl}`,
       `  Expires: ${snapshot.expiresAt}`,
     ].join('\n'),
   )
@@ -73,7 +73,7 @@ export async function run(): Promise<void> {
   core.setOutput('package-version', snapshot.version)
   core.setOutput('tarball-url', snapshot.url)
   core.setOutput('integrity', snapshot.integrity)
-  core.setOutput('agent-url', snapshot.agentUrl)
+  core.setOutput('runner-url', snapshot.runnerUrl)
   core.setOutput('editor-url', snapshot.editorUrl)
   core.setOutput('files-added', String(snapshot.changes?.added.length ?? 0))
   core.setOutput('files-changed', String(snapshot.changes?.changed.length ?? 0))

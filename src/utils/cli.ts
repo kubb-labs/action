@@ -24,8 +24,8 @@ export type SnapshotChanges = {
 
 /**
  * `SnapshotChanges` against the pull request's base branch. `baseFound` tells apart the two reasons
- * `base` can be `null`: `false` when no CI agent is registered for the branch yet (the workflow has
- * never run there), `true` when that agent exists but has no snapshot of this package to compare with.
+ * `base` can be `null`: `false` when no CI runner is registered for the branch yet (the workflow has
+ * never run there), `true` when that runner exists but has no snapshot of this package to compare with.
  */
 export type BranchSnapshotChanges = SnapshotChanges & { branch: string; baseFound: boolean }
 
@@ -76,7 +76,7 @@ export type SnapshotDetails = {
   url: string
   snapshotIdUrl: string
   expiresAt: string
-  agentUrl: string
+  runnerUrl: string
   editorUrl: string
   /**
    * Absent when the CLI or Studio predates it, like the one below.
@@ -99,14 +99,14 @@ export function resolveKubbBinary(workingDirectory: string): { command: string; 
     return { command: localBinary, args: [] }
   }
 
-  return { command: 'npx', args: ['--yes', '--package', '@kubb/cli@^5.32.0', '--package', '@kubb/studio@^5.32.0', 'kubb'] }
+  return { command: 'npx', args: ['--yes', '--package', '@kubb/cli@^5.34.0', '--package', '@kubb/studio@^5.34.0', 'kubb'] }
 }
 
 /**
  * Runs `kubb studio snapshot --json` and returns the parsed snapshot.
  *
  * The CI API key travels through the child's environment, never argv. The CLI accepts the Studio
- * URL through its `--url` option, and detects the CI agent identity from the environment on its
+ * URL through its `--url` option, and detects the CI runner identity from the environment on its
  * own, the same way it does for every CI provider it supports.
  */
 export async function runSnapshot({
@@ -140,12 +140,12 @@ export async function runSnapshot({
     .find((line) => line.startsWith('{'))
 
   const snapshot = JSON.parse(json ?? stdout.trim()) as Omit<SnapshotDetails, 'editorUrl'> & { editorUrl?: string }
-  return { ...snapshot, editorUrl: snapshot.editorUrl ?? `${snapshot.agentUrl.replace(/\/$/, '')}/editor` }
+  return { ...snapshot, editorUrl: snapshot.editorUrl ?? `${snapshot.runnerUrl.replace(/\/$/, '')}/editor` }
 }
 
 /**
- * Machine token of a pull request's CI agent. It repeats the identity `kubb studio snapshot`
- * derives on GitHub (`gh:<repositoryId>:<prNumber>`, hashed with SHA-256), so both name one agent.
+ * Machine token of a pull request's CI runner. It repeats the identity `kubb studio snapshot`
+ * derives on GitHub (`gh:<repositoryId>:<prNumber>`, hashed with SHA-256), so both name one runner.
  */
 export function pullRequestMachineToken(prNumber: number, env: Record<string, string | undefined> = process.env): string {
   return hash('sha256', `gh:${env.GITHUB_REPOSITORY_ID ?? env.GITHUB_REPOSITORY ?? ''}:${prNumber}`)
@@ -171,20 +171,20 @@ export function publicApiUrl(path: string, env: Record<string, string | undefine
 }
 
 /**
- * Deletes the pull request's CI agent from Studio (`DELETE /v1/agents` on its public API).
+ * Deletes the pull request's CI runner from Studio (`DELETE /v1/runners` on its public API).
  *
- * Returns `false` when Studio has no such agent, like a pull request that never ran the workflow
+ * Returns `false` when Studio has no such runner, like a pull request that never ran the workflow
  * or one cleaned up already. The CI API key goes in `x-api-key`, never in the URL.
  */
-export async function releaseAgent({ token, prNumber }: { token: string; prNumber: number }): Promise<boolean> {
-  const response = await fetch(publicApiUrl('/agents'), {
+export async function releaseRunner({ token, prNumber }: { token: string; prNumber: number }): Promise<boolean> {
+  const response = await fetch(publicApiUrl('/runners'), {
     method: 'DELETE',
     headers: { 'content-type': 'application/json', 'x-api-key': token },
     body: JSON.stringify({ machineToken: pullRequestMachineToken(prNumber) }),
   })
 
   if (response.status === 404) return false
-  if (!response.ok) throw new Error(`Kubb Studio could not delete the agent (HTTP ${response.status})`)
+  if (!response.ok) throw new Error(`Kubb Studio could not delete the runner (HTTP ${response.status})`)
 
   return true
 }
