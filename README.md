@@ -47,6 +47,10 @@ The workflow needs no secret once the repository is added in Kubb Studio, under 
 Each run asks GitHub for an ID token and swaps it at Studio for a CI key that lives one hour and publishes
 snapshots for this repository only.
 
+Studio trusts one workflow file per repository, `.github/workflows/kubb.yml` when Studio opened the setup pull
+request. After you rename the file or move the action to another workflow, change the trusted workflow on the same
+page, or the run is refused.
+
 To use a CI API key instead, add `KUBB_TOKEN` to the Actions secrets and pass it as `token`. The job then needs no
 `id-token: write`:
 
