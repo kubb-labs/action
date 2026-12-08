@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: kubb-labs/config/.github/setup@a686d23ac88713dcc8e62461368b0b00ef167640 # main
+      - uses: kubb-labs/config/.github/setup@19ebdb87eb7cca04341d007fa37561f4b5176b0b # main
       - run: pnpm run format
       - run: pnpm run typecheck
       - run: pnpm run lint
@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: kubb-labs/config/.github/setup@a686d23ac88713dcc8e62461368b0b00ef167640 # main
+      - uses: kubb-labs/config/.github/setup@19ebdb87eb7cca04341d007fa37561f4b5176b0b # main
       - run: pnpm test --coverage
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         if: ${{ !cancelled() }}
@@ -68,7 +68,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: kubb-labs/config/.github/setup@a686d23ac88713dcc8e62461368b0b00ef167640 # main
+      - uses: kubb-labs/config/.github/setup@19ebdb87eb7cca04341d007fa37561f4b5176b0b # main
       - uses: preactjs/compressed-size-action@f322c295dde06a1cb7ccaef105732dd8a726d1d9 # v2.10.0
         with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
