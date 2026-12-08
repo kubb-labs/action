@@ -127,8 +127,12 @@ lockfile pins, including one a workspace hoists to its root.
 > Install scripts run as the same user as the action. The action removes `INPUT_*` variables, such
 > as `token` and `github-token`, and the `ACTIONS_*` token and URL variables from their
 > environment, but they get the rest, such as a `GITHUB_TOKEN` set in `env:`. Keep secrets out of
-> the job's `env:`, and install in an earlier step if you don't trust your dependencies' install
-> scripts.
+> the job's `env:`.
+>
+> An earlier install step does not protect the ID token. With `id-token: write` on the job, every
+> `run` step can ask GitHub for an ID token and swap it for the repository's key. If you don't
+> trust your dependencies' install scripts, let the action install, or install in a separate job
+> without `id-token: write`.
 
 If an earlier step already installed dependencies, the action skips the install. For faster runs,
 install them yourself with a cache. This example is for npm. With pnpm, Yarn, or Bun, use that
