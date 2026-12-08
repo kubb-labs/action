@@ -150,11 +150,18 @@ export async function runSnapshot({
 }
 
 /**
- * Machine token of a pull request's CI runner. It repeats the identity `kubb studio snapshot`
- * derives on GitHub (`gh:<repositoryId>:<prNumber>`, hashed with SHA-256), so both name one runner.
+ * CI id of a pull request's runner. It repeats the identity `kubb studio snapshot` derives on GitHub
+ * (`gh:<repositoryId>:<prNumber>`), so both name one runner.
+ */
+export function pullRequestCiId(prNumber: number, env: Record<string, string | undefined> = process.env): string {
+  return `gh:${env.GITHUB_REPOSITORY_ID ?? env.GITHUB_REPOSITORY ?? ''}:${prNumber}`
+}
+
+/**
+ * Machine token of a pull request's CI runner: its {@link pullRequestCiId}, hashed with SHA-256.
  */
 export function pullRequestMachineToken(prNumber: number, env: Record<string, string | undefined> = process.env): string {
-  return hash('sha256', `gh:${env.GITHUB_REPOSITORY_ID ?? env.GITHUB_REPOSITORY ?? ''}:${prNumber}`)
+  return hash('sha256', pullRequestCiId(prNumber, env))
 }
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
@@ -177,16 +184,36 @@ export function publicApiUrl(path: string, env: Record<string, string | undefine
 }
 
 /**
+ * Swaps the run's GitHub Actions ID token for a CI key that lives one hour (`POST /v1/ci/token` on Studio's public
+ * API), so a workflow needs no `KUBB_TOKEN` secret. Studio answers only for a repository added to it.
+ */
+export async function exchangeIdToken(idToken: string): Promise<string> {
+  const response = await fetch(publicApiUrl('/ci/token'), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ token: idToken }),
+  })
+  const body = (await response.json().catch(() => undefined)) as { token?: unknown; message?: unknown } | undefined
+  if (!response.ok || typeof body?.token !== 'string') {
+    const reason = typeof body?.message === 'string' ? `: ${body.message}` : ''
+    throw new Error(`Kubb Studio gave this run no CI token (HTTP ${response.status})${reason}`)
+  }
+
+  return body.token
+}
+
+/**
  * Deletes the pull request's CI runner from Studio (`DELETE /v1/runners` on its public API).
  *
  * Returns `false` when Studio has no such runner, like a pull request that never ran the workflow
- * or one cleaned up already. The CI API key goes in `x-api-key`, never in the URL.
+ * or one cleaned up already. The CI API key goes in `x-api-key`, never in the URL. The CI id goes along with its
+ * hash, since a key from an ID token exchange deletes only the runners Studio can tell are this repository's.
  */
 export async function releaseRunner({ token, prNumber }: { token: string; prNumber: number }): Promise<boolean> {
   const response = await fetch(publicApiUrl('/runners'), {
     method: 'DELETE',
     headers: { 'content-type': 'application/json', 'x-api-key': token },
-    body: JSON.stringify({ machineToken: pullRequestMachineToken(prNumber) }),
+    body: JSON.stringify({ machineToken: pullRequestMachineToken(prNumber), id: pullRequestCiId(prNumber) }),
   })
 
   if (response.status === 404) return false

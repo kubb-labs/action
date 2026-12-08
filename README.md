@@ -32,6 +32,8 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  # Lets the run prove to Kubb Studio which repository it is, in place of a KUBB_TOKEN secret.
+  id-token: write
 
 jobs:
   snapshot:
@@ -39,13 +41,26 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: kubb-labs/action@v0
-        with:
-          token: ${{ secrets.KUBB_TOKEN }}
 ```
 
-The repository needs `KUBB_TOKEN` in Actions secrets: an organization CI API key, sent as
-`x-api-key`. Set `KUBB_STUDIO_URL` only for a self-hosted Studio deployment; the default is
-`https://kubb.studio`.
+The workflow needs no secret once the repository is added in Kubb Studio, under Settings, Integrations, GitHub.
+Each run asks GitHub for an ID token and swaps it at Studio for a CI key that lives one hour and publishes
+snapshots for this repository only.
+
+Studio trusts one workflow file per repository, `.github/workflows/kubb.yml` when Studio opened the setup pull
+request. After you rename the file or move the action to another workflow, change the trusted workflow on the same
+page, or the run is refused.
+
+To use a CI API key instead, add `KUBB_TOKEN` to the Actions secrets and pass it as `token`. The job then needs no
+`id-token: write`:
+
+```yaml
+- uses: kubb-labs/action@v0
+  with:
+    token: ${{ secrets.KUBB_TOKEN }}
+```
+
+Set `KUBB_STUDIO_URL` only for a self-hosted Studio deployment; the default is `https://kubb.studio`.
 
 When a pull request closes, the action deletes its CI runner through Studio's public API: `DELETE /v1/runners` on
 the `KUBB_STUDIO_URL` host with `api.` in front, such as `https://api.kubb.studio` for `https://kubb.studio` and
@@ -57,7 +72,6 @@ The snapshot takes its package name and version from `package.json`. Set `packag
 ```yaml
 - uses: kubb-labs/action@v0
   with:
-    token: ${{ secrets.KUBB_TOKEN }}
     package-version: 0.0.0-pr.${{ github.event.pull_request.number }}
 ```
 
@@ -113,8 +127,12 @@ lockfile pins, including one a workspace hoists to its root.
 > Install scripts run as the same user as the action. The action removes `INPUT_*` variables, such
 > as `token` and `github-token`, and the `ACTIONS_*` token and URL variables from their
 > environment, but they get the rest, such as a `GITHUB_TOKEN` set in `env:`. Keep secrets out of
-> the job's `env:`, and install in an earlier step if you don't trust your dependencies' install
-> scripts.
+> the job's `env:`.
+>
+> An earlier install step does not protect the ID token. With `id-token: write` on the job, every
+> `run` step can ask GitHub for an ID token and swap it for the repository's key. If you don't
+> trust your dependencies' install scripts, let the action install, or install in a separate job
+> without `id-token: write`.
 
 If an earlier step already installed dependencies, the action skips the install. For faster runs,
 install them yourself with a cache. This example is for npm. With pnpm, Yarn, or Bun, use that

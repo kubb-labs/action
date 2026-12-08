@@ -4,21 +4,41 @@ import { delimiter, resolve } from 'node:path'
 import Module from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { initConfig, updateComment, updateFailureComment } from './utils/github.js'
-import { parseFailureDiagnostics, releaseRunner, runSnapshot } from './utils/cli.js'
+import { exchangeIdToken, parseFailureDiagnostics, releaseRunner, runSnapshot, studioUrl } from './utils/cli.js'
 import { installDependencies } from './utils/install.js'
 import { CommandError } from './utils/process.js'
 
+/**
+ * The CI key of the run: the `token` input, or without one, a one-hour key Studio gives in exchange for the run's
+ * GitHub Actions ID token. The ID token names Studio as its audience, so no other service accepts it.
+ */
+async function ciToken(): Promise<string> {
+  const input = core.getInput('token')
+  const token =
+    input ||
+    (await exchangeIdToken(
+      await core.getIDToken(new URL(studioUrl).origin).catch((error: unknown) => {
+        throw new Error(
+          `Set the token input, or give the job the permission id-token: write so Kubb Studio can identify this repository. ${error instanceof Error ? error.message : String(error)}`,
+        )
+      }),
+    ))
+  core.setSecret(token)
+
+  return token
+}
+
 export async function run(): Promise<void> {
   if (context.payload.pull_request?.head?.repo?.fork) {
-    core.info('Skipping Kubb snapshot: GitHub does not expose repository secrets to fork pull requests.')
+    core.info('Skipping Kubb snapshot: GitHub gives fork pull requests neither repository secrets nor an ID token.')
     return
   }
   if (context.payload.action === 'closed' && context.payload.pull_request) {
-    const apiKey = core.getInput('token', { required: true })
-    core.setSecret(apiKey)
+    const prNumber = context.payload.pull_request.number
     // Best effort: a failed cleanup must not fail the closed pull request's workflow. The nightly
     // idle cleanup in Studio removes the runner later anyway.
-    await releaseRunner({ token: apiKey, prNumber: context.payload.pull_request.number })
+    await ciToken()
+      .then((apiKey) => releaseRunner({ token: apiKey, prNumber }))
       .then((deleted) => core.info(deleted ? 'Deleted the Kubb Studio runner of this pull request.' : 'No Kubb Studio runner to delete for this pull request.'))
       .catch((error: unknown) => core.warning(`Could not delete the Kubb Studio runner: ${String(error)}`))
     return
@@ -30,8 +50,7 @@ export async function run(): Promise<void> {
   // the config Studio loads in-process.
   process.env.NODE_PATH = [process.env.NODE_PATH, resolve(process.cwd(), 'node_modules')].filter(Boolean).join(delimiter)
   ;(Module as typeof Module & { _initPaths(): void })._initPaths()
-  const apiKey = core.getInput('token', { required: true })
-  core.setSecret(apiKey)
+  const apiKey = await ciToken()
   const githubToken = core.getInput('github-token') || process.env.GITHUB_TOKEN || ''
   if (await initConfig(githubToken, config)) {
     core.info('Kubb configuration needs to merge before snapshot generation can run.')
