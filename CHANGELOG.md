@@ -1,5 +1,11 @@
 # @kubb-labs/action
 
+## 0.10.2
+
+### Patch Changes
+
+- 41c16b4: Read the `modified` and `deleted` file lists that Kubb Studio now sends with a snapshot. The comment text and the `files-changed` and `files-removed` outputs stay the same.
+
 ## 0.10.1
 
 ### Patch Changes
