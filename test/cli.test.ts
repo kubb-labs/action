@@ -9,7 +9,8 @@ vi.mock('../src/utils/tsdown.js', () => ({ provideTsdown: vi.fn() }))
 
 const { captureCommand } = await import('../src/utils/process.js')
 const { provideTsdown } = await import('../src/utils/tsdown.js')
-const { parseFailureDiagnostics, publicApiUrl, pullRequestMachineToken, releaseRunner, resolveKubbBinary, runSnapshot } = await import('../src/utils/cli.js')
+const { exchangeIdToken, parseFailureDiagnostics, publicApiUrl, pullRequestMachineToken, releaseRunner, resolveKubbBinary, runSnapshot } =
+  await import('../src/utils/cli.js')
 
 const tempDirs: Array<string> = []
 
@@ -233,5 +234,29 @@ describe('parseFailureDiagnostics', () => {
     expect(parseFailureDiagnostics('')).toBeUndefined()
     expect(parseFailureDiagnostics('{"id":"snap-1"}')).toBeUndefined()
     expect(parseFailureDiagnostics('{not json')).toBeUndefined()
+  })
+})
+
+describe('exchangeIdToken', () => {
+  const fetchMock = vi.fn()
+
+  beforeEach(() => vi.stubGlobal('fetch', fetchMock))
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('sends the ID token to the public API and returns the CI key', async () => {
+    fetchMock.mockResolvedValue(Response.json({ token: 'kubb_ci_abc', expiresIn: 3600 }))
+
+    await expect(exchangeIdToken('id-token')).resolves.toBe('kubb_ci_abc')
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe('https://api.kubb.studio/v1/ci/token')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(init.body as string)).toEqual({ token: 'id-token' })
+  })
+
+  it('throws with the reason Studio gives, such as a repository that was not added', async () => {
+    fetchMock.mockResolvedValue(Response.json({ message: 'No organization added this repository.' }, { status: 403 }))
+
+    await expect(exchangeIdToken('id-token')).rejects.toThrow('HTTP 403): No organization added this repository.')
   })
 })

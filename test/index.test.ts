@@ -9,6 +9,7 @@ vi.mock('@actions/core', () => ({
   getInput: vi.fn((name: string) => inputs[name] ?? ''),
   getBooleanInput: vi.fn((name: string) => inputs[name] === 'true'),
   setSecret: vi.fn(),
+  getIDToken: vi.fn(async () => 'id-token'),
   setOutput: vi.fn((name: string, value: string) => {
     outputs[name] = value
   }),
@@ -58,13 +59,16 @@ vi.mock('../src/utils/cli.js', async (importOriginal) => ({
   parseFailureDiagnostics: (await importOriginal<typeof import('../src/utils/cli.js')>()).parseFailureDiagnostics,
   runSnapshot: vi.fn().mockResolvedValue(snapshot),
   releaseRunner: vi.fn().mockResolvedValue(true),
+  exchangeIdToken: vi.fn().mockResolvedValue('exchanged-token'),
+  studioUrl: 'https://kubb.studio',
 }))
 
 vi.mock('../src/utils/install.js', () => ({ installDependencies: vi.fn().mockResolvedValue(false) }))
 
 const { installDependencies } = await import('../src/utils/install.js')
 const { initConfig, updateComment, updateFailureComment } = await import('../src/utils/github.js')
-const { runSnapshot, releaseRunner } = await import('../src/utils/cli.js')
+const { exchangeIdToken, runSnapshot, releaseRunner } = await import('../src/utils/cli.js')
+const core = await import('@actions/core')
 const { run } = await import('../src/index.js')
 
 beforeEach(() => {
@@ -72,6 +76,7 @@ beforeEach(() => {
   payload.pull_request = { number: 42 }
   for (const key of Object.keys(outputs)) delete outputs[key]
   inputs.install = 'true'
+  inputs.token = 'ci-token'
 })
 
 afterEach(() => {
@@ -84,6 +89,32 @@ describe('run', () => {
 
     await run()
 
+    expect(runSnapshot).not.toHaveBeenCalled()
+  })
+
+  it('swaps the ID token of the run for a CI key when the token input is empty', async () => {
+    inputs.token = ''
+
+    await run()
+
+    expect(core.getIDToken).toHaveBeenCalledWith('https://kubb.studio')
+    expect(exchangeIdToken).toHaveBeenCalledWith('id-token')
+    expect(core.setSecret).toHaveBeenCalledWith('exchanged-token')
+    expect(runSnapshot).toHaveBeenCalledWith(expect.objectContaining({ token: 'exchanged-token' }))
+  })
+
+  it('uses the token input without asking for an ID token', async () => {
+    await run()
+
+    expect(core.getIDToken).not.toHaveBeenCalled()
+    expect(runSnapshot).toHaveBeenCalledWith(expect.objectContaining({ token: 'ci-token' }))
+  })
+
+  it('says how to fix a run that has neither a token nor the id-token permission', async () => {
+    inputs.token = ''
+    vi.mocked(core.getIDToken).mockRejectedValueOnce(new Error('Unable to get ACTIONS_ID_TOKEN_REQUEST_URL env variable'))
+
+    await expect(run()).rejects.toThrow('id-token: write')
     expect(runSnapshot).not.toHaveBeenCalled()
   })
 

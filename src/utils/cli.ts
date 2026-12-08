@@ -177,6 +177,25 @@ export function publicApiUrl(path: string, env: Record<string, string | undefine
 }
 
 /**
+ * Swaps the run's GitHub Actions ID token for a CI key that lives one hour (`POST /v1/ci/token` on Studio's public
+ * API), so a workflow needs no `KUBB_TOKEN` secret. Studio answers only for a repository added to it.
+ */
+export async function exchangeIdToken(idToken: string): Promise<string> {
+  const response = await fetch(publicApiUrl('/ci/token'), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ token: idToken }),
+  })
+  const body = (await response.json().catch(() => undefined)) as { token?: unknown; message?: unknown } | undefined
+  if (!response.ok || typeof body?.token !== 'string') {
+    const reason = typeof body?.message === 'string' ? `: ${body.message}` : ''
+    throw new Error(`Kubb Studio gave this run no CI token (HTTP ${response.status})${reason}`)
+  }
+
+  return body.token
+}
+
+/**
  * Deletes the pull request's CI runner from Studio (`DELETE /v1/runners` on its public API).
  *
  * Returns `false` when Studio has no such runner, like a pull request that never ran the workflow
