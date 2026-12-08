@@ -11,8 +11,8 @@ describe('captureCommand', () => {
     const stdout = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
 
-    await expect(captureCommand(process.execPath, ['-e', "process.stdout.write('snapshot output'); process.stderr.write('snapshot error')"])).resolves.toBe(
-      'snapshot output',
+    await expect(captureCommand(process.execPath, ['-e', "process.stdout.write('build output'); process.stderr.write('build error')"])).resolves.toBe(
+      'build output',
     )
     expect(stdout).not.toHaveBeenCalled()
     expect(stderr).toHaveBeenCalledWith(expect.any(Buffer))
@@ -32,8 +32,8 @@ describe('captureCommand', () => {
   it('rejects a failed command with the end of its stderr', async () => {
     vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
 
-    await expect(captureCommand(process.execPath, ['-e', "process.stderr.write('Snapshot job failed: offline'); process.exit(1)"])).rejects.toThrow(
-      'exited with 1\nSnapshot job failed: offline',
+    await expect(captureCommand(process.execPath, ['-e', "process.stderr.write('Build job failed: offline'); process.exit(1)"])).rejects.toThrow(
+      'exited with 1\nBuild job failed: offline',
     )
   })
 })

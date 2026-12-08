@@ -9,7 +9,7 @@ vi.mock('../src/utils/tsdown.js', () => ({ provideTsdown: vi.fn() }))
 
 const { captureCommand } = await import('../src/utils/process.js')
 const { provideTsdown } = await import('../src/utils/tsdown.js')
-const { exchangeIdToken, parseFailureDiagnostics, publicApiUrl, pullRequestCiId, pullRequestMachineToken, releaseRunner, resolveKubbBinary, runSnapshot } =
+const { exchangeIdToken, parseFailureDiagnostics, publicApiUrl, pullRequestCiId, pullRequestMachineToken, releaseRunner, resolveKubbBinary, runBuild } =
   await import('../src/utils/cli.js')
 
 const tempDirs: Array<string> = []
@@ -60,41 +60,41 @@ describe('resolveKubbBinary', () => {
   })
 })
 
-describe('runSnapshot', () => {
-  it('runs kubb studio snapshot with --json and parses the result', async () => {
+describe('runBuild', () => {
+  it('runs kubb studio build with --json and parses the result', async () => {
     const project = makeProject(true)
     const info = vi.spyOn(console, 'info').mockImplementation(() => {})
     vi.mocked(captureCommand).mockResolvedValue(
       `${JSON.stringify({
-        id: 'snap-1',
+        id: 'build-1',
         name: '@kubb/demo',
         version: '1.0.0',
         integrity: 'sha512-abc',
         url: 'https://kubb.studio/packages/demo.tgz',
-        snapshotIdUrl: 'https://kubb.studio/packages/snap-1/snapshot.tgz',
+        buildIdUrl: 'https://kubb.studio/packages/build-1/build.tgz',
         expiresAt: '2026-01-08T00:00:00.000Z',
         runnerUrl: 'https://kubb.studio/runners/brave-otter',
       })}\n[four-walls-vanish] Disconnected from Studio\n`,
     )
 
-    const snapshot = await runSnapshot({ workingDirectory: project, config: '/repo/kubb.config.ts', token: 'ci-token' })
+    const build = await runBuild({ workingDirectory: project, config: '/repo/kubb.config.ts', token: 'ci-token' })
 
-    expect(snapshot).toMatchObject({ id: 'snap-1', name: '@kubb/demo', editorUrl: 'https://kubb.studio/runners/brave-otter/editor' })
+    expect(build).toMatchObject({ id: 'build-1', name: '@kubb/demo', editorUrl: 'https://kubb.studio/runners/brave-otter/editor' })
     const [command, args, env] = vi.mocked(captureCommand).mock.calls[0]!
     expect(command).toBe(path.join(project, 'node_modules', '.bin', 'kubb'))
     // No --id: the CLI detects the CI runner identity from the environment on its own.
-    expect(args).toEqual(['studio', 'snapshot', '--json', '--config', '/repo/kubb.config.ts', '--url', 'https://kubb.studio'])
+    expect(args).toEqual(['studio', 'build', '--json', '--config', '/repo/kubb.config.ts', '--url', 'https://kubb.studio'])
     expect(env?.KUBB_TOKEN).toBe('ci-token')
-    expect(info).toHaveBeenCalledWith(`Kubb Studio snapshot: binary=${command}, url=https://kubb.studio`)
+    expect(info).toHaveBeenCalledWith(`Kubb Studio build: binary=${command}, url=https://kubb.studio`)
   })
 
   it('puts the tsdown the action provides first on PATH for the CLI', async () => {
     const project = makeProject(true)
     vi.spyOn(console, 'info').mockImplementation(() => {})
     vi.mocked(provideTsdown).mockResolvedValue('/tool-cache/kubb-tsdown/0.23.7/x64/node_modules/.bin')
-    vi.mocked(captureCommand).mockResolvedValue(JSON.stringify({ id: 'snap-1', runnerUrl: 'https://kubb.studio/runners/brave-otter' }))
+    vi.mocked(captureCommand).mockResolvedValue(JSON.stringify({ id: 'build-1', runnerUrl: 'https://kubb.studio/runners/brave-otter' }))
 
-    await runSnapshot({ workingDirectory: project, config: '/repo/kubb.config.ts', token: 'ci-token' })
+    await runBuild({ workingDirectory: project, config: '/repo/kubb.config.ts', token: 'ci-token' })
 
     expect(provideTsdown).toHaveBeenCalledWith(project)
     const [, , env] = vi.mocked(captureCommand).mock.calls[0]!
@@ -106,23 +106,23 @@ describe('runSnapshot', () => {
     vi.spyOn(console, 'info').mockImplementation(() => {})
     vi.mocked(captureCommand).mockResolvedValue(
       JSON.stringify({
-        id: 'snap-1',
+        id: 'build-1',
         name: '@acme/api',
         version: '2.0.0-pr.12',
         integrity: 'sha512-abc',
         url: 'https://kubb.studio/packages/demo.tgz',
-        snapshotIdUrl: 'https://kubb.studio/packages/snap-1/snapshot.tgz',
+        buildIdUrl: 'https://kubb.studio/packages/build-1/build.tgz',
         expiresAt: '2026-01-08T00:00:00.000Z',
         runnerUrl: 'https://kubb.studio/runners/brave-otter',
       }),
     )
 
-    await runSnapshot({ workingDirectory: project, config: '/repo/kubb.config.ts', token: 'ci-token', packageName: '@acme/api', packageVersion: '2.0.0-pr.12' })
+    await runBuild({ workingDirectory: project, config: '/repo/kubb.config.ts', token: 'ci-token', packageName: '@acme/api', packageVersion: '2.0.0-pr.12' })
 
     const [, args] = vi.mocked(captureCommand).mock.calls[0]!
     expect(args).toEqual([
       'studio',
-      'snapshot',
+      'build',
       '--json',
       '--config',
       '/repo/kubb.config.ts',
@@ -139,33 +139,33 @@ describe('runSnapshot', () => {
     const project = makeProject(true)
     vi.spyOn(console, 'info').mockImplementation(() => {})
     const changes = {
-      base: { id: 'snap-0', version: '1.0.0', commit: '9f3e2a1', createdAt: '2026-01-01T00:00:00.000Z' },
+      base: { id: 'build-0', version: '1.0.0', commit: '9f3e2a1', createdAt: '2026-01-01T00:00:00.000Z' },
       added: ['a.ts'],
       modified: [],
       deleted: [],
     }
     vi.mocked(captureCommand).mockResolvedValue(
       JSON.stringify({
-        id: 'snap-1',
+        id: 'build-1',
         name: '@kubb/demo',
         version: '1.0.0',
         integrity: 'sha512-abc',
         url: 'https://kubb.studio/packages/demo.tgz',
-        snapshotIdUrl: 'https://kubb.studio/packages/snap-1/snapshot.tgz',
+        buildIdUrl: 'https://kubb.studio/packages/build-1/build.tgz',
         expiresAt: '2026-01-08T00:00:00.000Z',
         runnerUrl: 'https://kubb.studio/runners/brave-otter',
         changes,
       }),
     )
 
-    const snapshot = await runSnapshot({ workingDirectory: project, config: '/repo/kubb.config.ts', token: 'ci-token' })
+    const build = await runBuild({ workingDirectory: project, config: '/repo/kubb.config.ts', token: 'ci-token' })
 
-    expect(snapshot.changes).toEqual(changes)
+    expect(build.changes).toEqual(changes)
   })
 })
 
 describe('pullRequestMachineToken', () => {
-  it('hashes the identity `kubb studio snapshot` derives for a pull request', () => {
+  it('hashes the identity `kubb studio build` derives for a pull request', () => {
     const token = pullRequestMachineToken(42, { GITHUB_REPOSITORY_ID: '123456' })
 
     expect(token).toBe(createHash('sha256').update('gh:123456:42').digest('hex'))
@@ -232,7 +232,7 @@ describe('parseFailureDiagnostics', () => {
 
   it('reads nothing from a CLI that printed no failure JSON', () => {
     expect(parseFailureDiagnostics('')).toBeUndefined()
-    expect(parseFailureDiagnostics('{"id":"snap-1"}')).toBeUndefined()
+    expect(parseFailureDiagnostics('{"id":"build-1"}')).toBeUndefined()
     expect(parseFailureDiagnostics('{not json')).toBeUndefined()
   })
 })

@@ -2,9 +2,9 @@ import { context, getOctokit } from '@actions/github'
 import { existsSync, mkdirSync, renameSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { runCommand } from './process.js'
-import type { FileStatus, SnapshotChanges, SnapshotDetails, SnapshotDiagnostic } from './cli.js'
+import type { FileStatus, BuildChanges, BuildDetails, BuildDiagnostic } from './cli.js'
 
-const marker = '<!-- kubb-studio-snapshot -->'
+const marker = '<!-- kubb-studio-build -->'
 type Pull = { head: { ref: string; repo?: { full_name?: string } | null } }
 
 /**
@@ -28,12 +28,12 @@ export function headSha(): string {
   return (context.payload.pull_request?.head as { sha?: string } | undefined)?.sha ?? context.sha
 }
 
-function totalOf(changes: SnapshotChanges): number {
+function totalOf(changes: BuildChanges): number {
   return changes.added.length + changes.modified.length + changes.deleted.length
 }
 
 /** `1 added · 2 deleted`: only the non-zero counts, in the words `kubb generate` uses. */
-function counts(changes: SnapshotChanges): string {
+function counts(changes: BuildChanges): string {
   return STATUSES.filter((status) => changes[status].length)
     .map((status) => `${changes[status].length} ${status}`)
     .join(' · ')
@@ -46,7 +46,7 @@ function day(iso: string): string {
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
 
 /** A collapsed `diff` block of the changed paths: `+` added, `!` modified, `-` deleted. */
-function renderFileList({ title, changes }: { title: string; changes: SnapshotChanges }): Array<string> {
+function renderFileList({ title, changes }: { title: string; changes: BuildChanges }): Array<string> {
   const lines = STATUSES.flatMap((status) => changes[status].map((path) => `${STATUS_MARK[status]} ${path.replaceAll('`', "'")}`))
   const omitted = lines.length - MAX_LISTED_FILES
   if (!lines.length) return []
@@ -65,17 +65,17 @@ function renderFileList({ title, changes }: { title: string; changes: SnapshotCh
   ]
 }
 
-type Comparison = { label: string; changes: SnapshotChanges; fileListTitle: string }
+type Comparison = { label: string; changes: BuildChanges; fileListTitle: string }
 
-/** The base branch and the previous snapshot, when each has a snapshot to compare with, and a note for each that has none. */
-function listComparisons({ snapshot, owner, repo }: { snapshot: SnapshotDetails; owner: string; repo: string }): {
+/** The base branch and the previous build, when each has a build to compare with, and a note for each that has none. */
+function listComparisons({ build, owner, repo }: { build: BuildDetails; owner: string; repo: string }): {
   rows: Array<Comparison>
   notes: Array<string>
 } {
   const rows: Array<Comparison> = []
   const notes: Array<string> = []
-  const branchChanges = snapshot.branchChanges
-  const changes = snapshot.changes
+  const branchChanges = build.branchChanges
+  const changes = build.changes
 
   if (branchChanges) {
     const branch = `\`${branchChanges.branch}\``
@@ -87,24 +87,24 @@ function listComparisons({ snapshot, owner, repo }: { snapshot: SnapshotDetails;
     if (!branchChanges.base) {
       notes.push(
         branchChanges.baseFound
-          ? `**No snapshot of ${branch} for this package yet.**`
-          : `**No snapshot of ${branch} to compare with yet.** Run this workflow on pushes to ${branch} to compare pull requests with it.`,
+          ? `**No build of ${branch} for this package yet.**`
+          : `**No build of ${branch} to compare with yet.** Run this workflow on pushes to ${branch} to compare pull requests with it.`,
       )
     }
   }
   if (changes?.base) {
     const at = changes.base.commit ? commitLink(owner, repo, changes.base.commit) : day(changes.base.createdAt)
-    rows.push({ label: `Previous snapshot at ${at}`, changes, fileListTitle: 'changed since the previous snapshot' })
+    rows.push({ label: `Previous build at ${at}`, changes, fileListTitle: 'changed since the previous build' })
   }
-  // A first snapshot lists no files: every one is "added" by definition.
-  if (changes && !changes.base) notes.push(`**First snapshot for this pull request**: ${plural(totalOf(changes), 'file')} generated`)
+  // A first build lists no files: every one is "added" by definition.
+  if (changes && !changes.base) notes.push(`**First build for this pull request**: ${plural(totalOf(changes), 'file')} generated`)
 
   return { rows, notes }
 }
 
 /** One table with a row per comparison, the notes, then the files of each comparison that changed any. */
-function renderChanges({ snapshot, owner, repo }: { snapshot: SnapshotDetails; owner: string; repo: string }): Array<string> {
-  const { rows, notes } = listComparisons({ snapshot, owner, repo })
+function renderChanges({ build, owner, repo }: { build: BuildDetails; owner: string; repo: string }): Array<string> {
+  const { rows, notes } = listComparisons({ build, owner, repo })
   const table = rows.length
     ? [
         '',
@@ -133,20 +133,20 @@ function commitFooter(owner: string, repo: string): string {
   return `commit <a href="https://github.com/${owner}/${repo}/commit/${sha}"><code>${sha.slice(0, 7)}</code></a>`
 }
 
-export async function updateComment(snapshot: SnapshotDetails, token: string): Promise<void> {
+export async function updateComment(build: BuildDetails, token: string): Promise<void> {
   const { owner, repo } = context.repo
   const body = [
     marker,
-    `### Kubb snapshot · \`${snapshot.name ?? 'unnamed'}@${snapshot.version ?? '0.0.0'}\``,
+    `### Kubb build · \`${build.name ?? 'unnamed'}@${build.version ?? '0.0.0'}\``,
     '',
     '```bash',
-    `npm i ${snapshot.url}`,
+    `npm i ${build.url}`,
     '```',
-    ...renderChanges({ snapshot, owner, repo }),
+    ...renderChanges({ build, owner, repo }),
     '',
-    `**[Download package](${snapshot.url})** · **[Open editor](${snapshot.editorUrl})**`,
+    `**[Download package](${build.url})** · **[Open editor](${build.editorUrl})**`,
     '',
-    `<sub>Expires ${snapshot.expiresAt ? day(snapshot.expiresAt) : 'soon'} · ${commitFooter(owner, repo)}</sub>`,
+    `<sub>Expires ${build.expiresAt ? day(build.expiresAt) : 'soon'} · ${commitFooter(owner, repo)}</sub>`,
   ].join('\n')
 
   await upsertComment(body, token)
@@ -156,7 +156,7 @@ export async function updateComment(snapshot: SnapshotDetails, token: string): P
 const tableCell = (text: string) => text.replaceAll('|', '\\|').replaceAll(/\r?\n/g, ' ')
 
 /** `1 error · 1 warning`, as `kubb generate` counts a failed run. */
-function severityCounts(diagnostics: ReadonlyArray<SnapshotDiagnostic>): string {
+function severityCounts(diagnostics: ReadonlyArray<BuildDiagnostic>): string {
   const count = (severity: string) => diagnostics.filter((diagnostic) => diagnostic.severity === severity).length
   return (['error', 'warning'] as const)
     .filter((severity) => count(severity))
@@ -170,7 +170,7 @@ const ALERT_BY_SEVERITY: Record<string, string> = { error: 'CAUTION', warning: '
  * One diagnostic as a GitHub alert, red for an error and yellow for a warning: the code and message, then the rows
  * `kubb generate` prints, `at`, `why`, `fix`, and `docs`.
  */
-function renderDiagnostic(diagnostic: SnapshotDiagnostic): Array<string> {
+function renderDiagnostic(diagnostic: BuildDiagnostic): Array<string> {
   const at = diagnostic.location?.file
     ? `\`${diagnostic.location.file}${diagnostic.location.line ? `:${diagnostic.location.line}` : ''}\``
     : (diagnostic.location?.pointer ?? diagnostic.location?.ref) && `\`${diagnostic.location.pointer ?? diagnostic.location.ref}\``
@@ -191,22 +191,22 @@ function renderDiagnostic(diagnostic: SnapshotDiagnostic): Array<string> {
 }
 
 /**
- * Replaces the snapshot comment with why this run failed, so a failure shows on the pull request
+ * Replaces the build comment with why this run failed, so a failure shows on the pull request
  * even when the step may fail. The previous package no longer matches, so its install line goes.
  * With the run's `diagnostics`, it shows each in the rows `kubb generate` prints, and the log goes
  * in a collapsed section.
  */
-export async function updateFailureComment(message: string, token: string, diagnostics: ReadonlyArray<SnapshotDiagnostic> = []): Promise<void> {
+export async function updateFailureComment(message: string, token: string, diagnostics: ReadonlyArray<BuildDiagnostic> = []): Promise<void> {
   const { owner, repo } = context.repo
   const run = `[workflow run](https://github.com/${owner}/${repo}/actions/runs/${context.runId})`
   const log = ['```text', message.replaceAll('```', "'''"), '```']
   const body = [
     marker,
-    '### Kubb snapshot failed',
+    '### Kubb build failed',
     '',
     ...(diagnostics.length
       ? [
-          `**Generation failed** · ${severityCounts(diagnostics)}. No snapshot was published for this commit.`,
+          `**Generation failed** · ${severityCounts(diagnostics)}. No build was published for this commit.`,
           ...diagnostics.flatMap(renderDiagnostic),
           '',
           `<details>`,
@@ -218,7 +218,7 @@ export async function updateFailureComment(message: string, token: string, diagn
           '',
           `See the ${run} for the full log.`,
         ]
-      : [`No snapshot was published for this commit. See the ${run} for the full log.`, '', ...log]),
+      : [`No build was published for this commit. See the ${run} for the full log.`, '', ...log]),
     '',
     `<sub>${commitFooter(owner, repo)}</sub>`,
   ].join('\n')
@@ -261,7 +261,7 @@ export async function initConfig(token: string, config = 'kubb.config.ts'): Prom
     head: branch,
     base: defaultBranch,
     title: 'chore: initialize Kubb',
-    body: 'Generated by the Kubb snapshot action.',
+    body: 'Generated by the Kubb build action.',
   })
   return true
 }

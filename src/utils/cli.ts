@@ -17,9 +17,9 @@ export const studioUrl = studioUrlOf(process.env)
 export type FileStatus = 'added' | 'modified' | 'deleted'
 
 /**
- * How generated files differ from an earlier snapshot. `base` is `null` when there is none.
+ * How generated files differ from an earlier build. `base` is `null` when there is none.
  */
-export type SnapshotChanges = {
+export type BuildChanges = {
   base: { id: string; version: string | null; commit?: string; createdAt: string } | null
   added: Array<string>
   modified: Array<string>
@@ -27,20 +27,20 @@ export type SnapshotChanges = {
 }
 
 /**
- * `SnapshotChanges` against the pull request's base branch. `baseFound` tells apart the two reasons
+ * `BuildChanges` against the pull request's base branch. `baseFound` tells apart the two reasons
  * `base` can be `null`: `false` when no CI runner is registered for the branch yet (the workflow has
- * never run there), `true` when that runner exists but has no snapshot of this package to compare with.
+ * never run there), `true` when that runner exists but has no build of this package to compare with.
  */
-export type BranchSnapshotChanges = SnapshotChanges & { branch: string; baseFound: boolean }
+export type BranchBuildChanges = BuildChanges & { branch: string; baseFound: boolean }
 
 /**
- * Package view `kubb studio snapshot --json` prints, absolute and ready to use.
+ * Package view `kubb studio build --json` prints, absolute and ready to use.
  */
 /**
- * A Kubb diagnostic as `kubb studio snapshot --json` prints it when the run fails: its code, the catalog's title, cause,
+ * A Kubb diagnostic as `kubb studio build --json` prints it when the run fails: its code, the catalog's title, cause,
  * and fix, where in the spec, and the docs link.
  */
-export type SnapshotDiagnostic = {
+export type BuildDiagnostic = {
   code: string
   severity: string
   message: string
@@ -56,14 +56,14 @@ export type SnapshotDiagnostic = {
  * The diagnostics a failed `--json` run printed on stdout, or undefined when it printed none, as a CLI older than
  * that output does. The output is the CLI's, so each one is checked before the comment uses it.
  */
-export function parseFailureDiagnostics(stdout: string): Array<SnapshotDiagnostic> | undefined {
+export function parseFailureDiagnostics(stdout: string): Array<BuildDiagnostic> | undefined {
   const line = stdout.trim().split('\n').at(-1)
   if (!line?.startsWith('{')) return undefined
   try {
     const parsed = JSON.parse(line) as { status?: unknown; diagnostics?: unknown }
     if (parsed.status !== 'failed' || !Array.isArray(parsed.diagnostics)) return undefined
     const diagnostics = parsed.diagnostics.filter(
-      (diagnostic): diagnostic is SnapshotDiagnostic =>
+      (diagnostic): diagnostic is BuildDiagnostic =>
         typeof diagnostic === 'object' && diagnostic !== null && typeof diagnostic.code === 'string' && typeof diagnostic.message === 'string',
     )
     return diagnostics.length ? diagnostics : undefined
@@ -72,22 +72,22 @@ export function parseFailureDiagnostics(stdout: string): Array<SnapshotDiagnosti
   }
 }
 
-export type SnapshotDetails = {
+export type BuildDetails = {
   id: string
   name: string | null
   version: string | null
   integrity: string | null
   url: string
-  snapshotIdUrl: string
+  buildIdUrl: string
   expiresAt: string
   runnerUrl: string
   editorUrl: string
   /**
    * Absent when the CLI or Studio predates it, like the one below.
    */
-  changes?: SnapshotChanges
+  changes?: BuildChanges
   /** Against the pull request's base branch. */
-  branchChanges?: BranchSnapshotChanges
+  branchChanges?: BranchBuildChanges
 }
 
 /**
@@ -95,7 +95,7 @@ export type SnapshotDetails = {
  * the Kubb version its config and plugins are built against. In a workspace that hoists `kubb`,
  * that install sits next to the lockfile. Falls back to `npx`, so a repository
  * with no local `@kubb/cli` still works. `@kubb/studio` is an optional peer of `@kubb/cli` that loads
- * lazily, so the `npx` fallback names both. Either way the snapshot builds with the tsdown {@link runSnapshot} provides.
+ * lazily, so the `npx` fallback names both. Either way the build uses the tsdown {@link runBuild} provides.
  */
 export function resolveKubbBinary(workingDirectory: string): { command: string; args: Array<string> } {
   const root = findLockfile(workingDirectory)?.root
@@ -112,13 +112,13 @@ export function resolveKubbBinary(workingDirectory: string): { command: string; 
 }
 
 /**
- * Runs `kubb studio snapshot --json` and returns the parsed snapshot.
+ * Runs `kubb studio build --json` and returns the parsed build.
  *
  * The CI API key travels through the child's environment, never argv. The CLI accepts the Studio
  * URL through its `--url` option, and detects the CI runner identity from the environment on its
  * own, the same way it does for every CI provider it supports.
  */
-export async function runSnapshot({
+export async function runBuild({
   workingDirectory,
   config,
   token,
@@ -132,12 +132,12 @@ export async function runSnapshot({
   packageName?: string
   /** Overrides the version in package.json. */
   packageVersion?: string
-}): Promise<SnapshotDetails> {
+}): Promise<BuildDetails> {
   const { command, args } = resolveKubbBinary(workingDirectory)
-  console.info(`Kubb Studio snapshot: binary=${command}, url=${studioUrl}`)
+  console.info(`Kubb Studio build: binary=${command}, url=${studioUrl}`)
   const overrides = [...(packageName ? ['--name', packageName] : []), ...(packageVersion ? ['--package-version', packageVersion] : [])]
   const tsdownBin = await provideTsdown(workingDirectory)
-  const stdout = await captureCommand(command, [...args, 'studio', 'snapshot', '--json', '--config', config, '--url', studioUrl, ...overrides], {
+  const stdout = await captureCommand(command, [...args, 'studio', 'build', '--json', '--config', config, '--url', studioUrl, ...overrides], {
     ...process.env,
     ...(tsdownBin && { PATH: `${tsdownBin}${delimiter}${process.env.PATH}` }),
     KUBB_TOKEN: token,
@@ -148,12 +148,12 @@ export async function runSnapshot({
     .split(/\r?\n/)
     .find((line) => line.startsWith('{'))
 
-  const snapshot = JSON.parse(json ?? stdout.trim()) as Omit<SnapshotDetails, 'editorUrl'> & { editorUrl?: string }
-  return { ...snapshot, editorUrl: snapshot.editorUrl ?? `${snapshot.runnerUrl.replace(/\/$/, '')}/editor` }
+  const build = JSON.parse(json ?? stdout.trim()) as Omit<BuildDetails, 'editorUrl'> & { editorUrl?: string }
+  return { ...build, editorUrl: build.editorUrl ?? `${build.runnerUrl.replace(/\/$/, '')}/editor` }
 }
 
 /**
- * CI id of a pull request's runner. It repeats the identity `kubb studio snapshot` derives on GitHub
+ * CI id of a pull request's runner. It repeats the identity `kubb studio build` derives on GitHub
  * (`gh:<repositoryId>:<prNumber>`), so both name one runner.
  */
 export function pullRequestCiId(prNumber: number, env: Record<string, string | undefined> = process.env): string {

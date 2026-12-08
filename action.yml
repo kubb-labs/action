@@ -1,5 +1,5 @@
-name: Kubb snapshot
-description: Generate and publish a Kubb snapshot from GitHub Actions
+name: Kubb build
+description: Generate and publish a Kubb build from GitHub Actions
 author: Kubb Labs
 branding:
   icon: package
@@ -9,7 +9,7 @@ inputs:
     description: Kubb Studio CI token. Leave it out to let Kubb Studio identify the repository from the run's ID token, which needs the permission id-token write
     required: false
   github-token:
-    description: GitHub token used to open the initialization pull request and update the snapshot comment
+    description: GitHub token used to open the initialization pull request and update the build comment
     default: ${{ github.token }}
     required: false
   working-directory:
@@ -25,14 +25,14 @@ inputs:
     default: 'true'
     required: false
   package-name:
-    description: Package name for the snapshot tarball. Defaults to the name in package.json
+    description: Package name for the build tarball. Defaults to the name in package.json
     required: false
   package-version:
-    description: Package version for the snapshot tarball. Defaults to the version in package.json
+    description: Package version for the build tarball. Defaults to the version in package.json
     required: false
 outputs:
-  snapshot-id:
-    description: ID of the generated snapshot
+  build-id:
+    description: ID of the generated build
   package-name:
     description: Generated package name
   package-version:
@@ -46,11 +46,11 @@ outputs:
   editor-url:
     description: Read-only Studio editor for the published CI output
   files-added:
-    description: Number of generated files added since the previous snapshot on this pull request
+    description: Number of generated files added since the previous build on this pull request
   files-changed:
-    description: Number of generated files changed since the previous snapshot on this pull request
+    description: Number of generated files changed since the previous build on this pull request
   files-removed:
-    description: Number of generated files removed since the previous snapshot on this pull request
+    description: Number of generated files removed since the previous build on this pull request
 runs:
   using: node24
   main: dist/index.js
