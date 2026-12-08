@@ -25,7 +25,7 @@ function makeDir(files: Record<string, string> = {}): string {
   return dir
 }
 
-const kubbPackage = JSON.stringify({ devDependencies: { kubb: '^5.34.0', '@kubb/plugin-ts': '^5.34.0' } })
+const kubbPackage = JSON.stringify({ devDependencies: { kubb: '^5.36.0', '@kubb/plugin-ts': '^5.36.0' } })
 const berryLockfile = '__metadata:\n  version: 8\n'
 const classicLockfile = '# yarn lockfile v1\n'
 
