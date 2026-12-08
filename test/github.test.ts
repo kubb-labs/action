@@ -111,7 +111,7 @@ test('creates the comment on the first snapshot, with no changes block', async (
 })
 
 test('reports a first snapshot when Studio sent changes with no base', async () => {
-  await updateComment({ ...snapshot, changes: { base: null, added: ['pet.ts', 'user.ts'], changed: [], removed: [] } }, 'gh-token')
+  await updateComment({ ...snapshot, changes: { base: null, added: ['pet.ts', 'user.ts'], modified: [], deleted: [] } }, 'gh-token')
 
   const body = createIssueComment.mock.calls[0]![0].body as string
   expect(body).toContain('**First snapshot for this pull request**: 2 files generated')
@@ -125,8 +125,8 @@ test('summarizes and lists changes against the previous snapshot, linking its co
       changes: {
         base: { id: 'snap-0', version: '1.0.0', commit: '9f3e2a1bbccdd00112233445566778899aabbcc', createdAt: '2026-01-01T00:00:00.000Z' },
         added: ['models/PetStatus.ts'],
-        changed: ['clients/updatePet.ts'],
-        removed: ['models/LegacyPetStatus.ts'],
+        modified: ['clients/updatePet.ts'],
+        deleted: ['models/LegacyPetStatus.ts'],
       },
     },
     'gh-token',
@@ -144,7 +144,7 @@ test('reports no changes without a file list when nothing changed', async () => 
   await updateComment(
     {
       ...snapshot,
-      changes: { base: { id: 'snap-0', version: '1.0.0', createdAt: '2026-01-01T00:00:00.000Z' }, added: [], changed: [], removed: [] },
+      changes: { base: { id: 'snap-0', version: '1.0.0', createdAt: '2026-01-01T00:00:00.000Z' }, added: [], modified: [], deleted: [] },
     },
     'gh-token',
   )
@@ -162,7 +162,7 @@ test('caps the listed files and says how many more, past the GitHub comment size
   await updateComment(
     {
       ...snapshot,
-      changes: { base: { id: 'snap-0', version: '1.0.0', createdAt: '2026-01-01T00:00:00.000Z' }, added, changed: [], removed: [] },
+      changes: { base: { id: 'snap-0', version: '1.0.0', createdAt: '2026-01-01T00:00:00.000Z' }, added, modified: [], deleted: [] },
     },
     'gh-token',
   )
@@ -192,8 +192,8 @@ test('leads with the changes against the base branch, linking its snapshot commi
   await updateComment(
     {
       ...snapshot,
-      branchChanges: { branch: 'main', base: main, added: ['models/PetStatus.ts'], changed: ['models/Pet.ts'], removed: [], baseFound: true },
-      changes: { base: null, added: ['models/Pet.ts', 'models/PetStatus.ts'], changed: [], removed: [] },
+      branchChanges: { branch: 'main', base: main, added: ['models/PetStatus.ts'], modified: ['models/Pet.ts'], deleted: [], baseFound: true },
+      changes: { base: null, added: ['models/Pet.ts', 'models/PetStatus.ts'], modified: [], deleted: [] },
     },
     'gh-token',
   )
@@ -209,7 +209,7 @@ test('leads with the changes against the base branch, linking its snapshot commi
 
 test('says when the pull request changes nothing against the base branch', async () => {
   await updateComment(
-    { ...snapshot, branchChanges: { branch: 'main', base: { ...main, commit: undefined }, added: [], changed: [], removed: [], baseFound: true } },
+    { ...snapshot, branchChanges: { branch: 'main', base: { ...main, commit: undefined }, added: [], modified: [], deleted: [], baseFound: true } },
     'gh-token',
   )
 
@@ -218,13 +218,13 @@ test('says when the pull request changes nothing against the base branch', async
 })
 
 test('says how to get a base branch snapshot when no runner has run there yet', async () => {
-  await updateComment({ ...snapshot, branchChanges: { branch: 'main', base: null, added: [], changed: [], removed: [], baseFound: false } }, 'gh-token')
+  await updateComment({ ...snapshot, branchChanges: { branch: 'main', base: null, added: [], modified: [], deleted: [], baseFound: false } }, 'gh-token')
 
   expect(commentBody()).toContain('**No snapshot of `main` to compare with yet.** Run this workflow on pushes to `main` to compare pull requests with it.')
 })
 
 test('says the package is new to the base branch when its runner exists but has no snapshot yet', async () => {
-  await updateComment({ ...snapshot, branchChanges: { branch: 'main', base: null, added: [], changed: [], removed: [], baseFound: true } }, 'gh-token')
+  await updateComment({ ...snapshot, branchChanges: { branch: 'main', base: null, added: [], modified: [], deleted: [], baseFound: true } }, 'gh-token')
 
   expect(commentBody()).toContain('**No snapshot of `main` for this package yet.**')
   expect(commentBody()).not.toContain('Run this workflow on pushes to')

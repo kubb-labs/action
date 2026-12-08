@@ -13,14 +13,17 @@ function studioUrlOf(env: Record<string, string | undefined>): string {
 
 export const studioUrl = studioUrlOf(process.env)
 
+/** How a generated file differs, in the words `kubb generate` prints. */
+export type FileStatus = 'added' | 'modified' | 'deleted'
+
 /**
  * How generated files differ from an earlier snapshot. `base` is `null` when there is none.
  */
 export type SnapshotChanges = {
   base: { id: string; version: string | null; commit?: string; createdAt: string } | null
   added: Array<string>
-  changed: Array<string>
-  removed: Array<string>
+  modified: Array<string>
+  deleted: Array<string>
 }
 
 /**

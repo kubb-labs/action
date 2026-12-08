@@ -97,8 +97,8 @@ export async function run(): Promise<void> {
   core.setOutput('runner-url', snapshot.runnerUrl)
   core.setOutput('editor-url', snapshot.editorUrl)
   core.setOutput('files-added', String(snapshot.changes?.added.length ?? 0))
-  core.setOutput('files-changed', String(snapshot.changes?.changed.length ?? 0))
-  core.setOutput('files-removed', String(snapshot.changes?.removed.length ?? 0))
+  core.setOutput('files-changed', String(snapshot.changes?.modified.length ?? 0))
+  core.setOutput('files-removed', String(snapshot.changes?.deleted.length ?? 0))
   await updateComment(snapshot, githubToken)
 }
 

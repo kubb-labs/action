@@ -2,7 +2,7 @@ import { context, getOctokit } from '@actions/github'
 import { existsSync, mkdirSync, renameSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { runCommand } from './process.js'
-import type { SnapshotChanges, SnapshotDetails, SnapshotDiagnostic } from './cli.js'
+import type { FileStatus, SnapshotChanges, SnapshotDetails, SnapshotDiagnostic } from './cli.js'
 
 const marker = '<!-- kubb-studio-snapshot -->'
 type Pull = { head: { ref: string; repo?: { full_name?: string } | null } }
@@ -13,12 +13,9 @@ type Pull = { head: { ref: string; repo?: { full_name?: string } | null } }
  */
 const MAX_LISTED_FILES = 50
 
-type Status = 'added' | 'changed' | 'removed'
-
-const STATUSES: ReadonlyArray<Status> = ['added', 'changed', 'removed']
-// The words `kubb generate` prints, and each file's mark in a `diff` block: GitHub colors `+` green and `-` red.
-const STATUS_WORD: Record<Status, string> = { added: 'added', changed: 'modified', removed: 'deleted' }
-const STATUS_MARK: Record<Status, string> = { added: '+', changed: '!', removed: '-' }
+const STATUSES: ReadonlyArray<FileStatus> = ['added', 'modified', 'deleted']
+// Each file's mark in a `diff` block: GitHub colors `+` green and `-` red.
+const STATUS_MARK: Record<FileStatus, string> = { added: '+', modified: '!', deleted: '-' }
 
 function commitLink(owner: string, repo: string, commit: string): string {
   return `[\`${commit.slice(0, 7)}\`](https://github.com/${owner}/${repo}/commit/${commit})`
@@ -32,13 +29,13 @@ export function headSha(): string {
 }
 
 function totalOf(changes: SnapshotChanges): number {
-  return changes.added.length + changes.changed.length + changes.removed.length
+  return changes.added.length + changes.modified.length + changes.deleted.length
 }
 
 /** `1 added · 2 deleted`: only the non-zero counts, in the words `kubb generate` uses. */
 function counts(changes: SnapshotChanges): string {
   return STATUSES.filter((status) => changes[status].length)
-    .map((status) => `${changes[status].length} ${STATUS_WORD[status]}`)
+    .map((status) => `${changes[status].length} ${status}`)
     .join(' · ')
 }
 
