@@ -1,5 +1,11 @@
 # @kubb-labs/action
 
+## 0.10.1
+
+### Patch Changes
+
+- 9ad07c6: Run Kubb 5.36.0 or later when the project has no local Kubb. This release reads the renamed runner permissions that Kubb Studio now expects.
+
 ## 0.10.0
 
 ### Minor Changes
