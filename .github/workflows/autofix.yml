@@ -22,7 +22,7 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - uses: kubb-labs/config/.github/setup@19ebdb87eb7cca04341d007fa37561f4b5176b0b # main
+      - uses: kubb-labs/config/.github/setup@b8c038fe821ddf423bb6752dc0b35a3044091aad # main
       - run: pnpm run format
       - run: pnpm run lint:fix
       - uses: autofix-ci/action@c5b2d67aa2274e7b5a18224e8171550871fc7e4a # v1
