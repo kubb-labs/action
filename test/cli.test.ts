@@ -9,7 +9,7 @@ vi.mock('../src/utils/tsdown.js', () => ({ provideTsdown: vi.fn() }))
 
 const { captureCommand } = await import('../src/utils/process.js')
 const { provideTsdown } = await import('../src/utils/tsdown.js')
-const { exchangeIdToken, parseFailureDiagnostics, publicApiUrl, pullRequestMachineToken, releaseRunner, resolveKubbBinary, runSnapshot } =
+const { exchangeIdToken, parseFailureDiagnostics, publicApiUrl, pullRequestCiId, pullRequestMachineToken, releaseRunner, resolveKubbBinary, runSnapshot } =
   await import('../src/utils/cli.js')
 
 const tempDirs: Array<string> = []
@@ -208,7 +208,7 @@ describe('releaseRunner', () => {
     expect(url).toBe('https://api.kubb.studio/v1/runners')
     expect(init.method).toBe('DELETE')
     expect(init.headers).toMatchObject({ 'x-api-key': 'ci-token' })
-    expect(JSON.parse(init.body as string)).toEqual({ machineToken: pullRequestMachineToken(42) })
+    expect(JSON.parse(init.body as string)).toEqual({ machineToken: pullRequestMachineToken(42), id: pullRequestCiId(42) })
   })
 
   it('returns false when Studio has no such runner', async () => {

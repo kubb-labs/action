@@ -150,11 +150,18 @@ export async function runSnapshot({
 }
 
 /**
- * Machine token of a pull request's CI runner. It repeats the identity `kubb studio snapshot`
- * derives on GitHub (`gh:<repositoryId>:<prNumber>`, hashed with SHA-256), so both name one runner.
+ * CI id of a pull request's runner. It repeats the identity `kubb studio snapshot` derives on GitHub
+ * (`gh:<repositoryId>:<prNumber>`), so both name one runner.
+ */
+export function pullRequestCiId(prNumber: number, env: Record<string, string | undefined> = process.env): string {
+  return `gh:${env.GITHUB_REPOSITORY_ID ?? env.GITHUB_REPOSITORY ?? ''}:${prNumber}`
+}
+
+/**
+ * Machine token of a pull request's CI runner: its {@link pullRequestCiId}, hashed with SHA-256.
  */
 export function pullRequestMachineToken(prNumber: number, env: Record<string, string | undefined> = process.env): string {
-  return hash('sha256', `gh:${env.GITHUB_REPOSITORY_ID ?? env.GITHUB_REPOSITORY ?? ''}:${prNumber}`)
+  return hash('sha256', pullRequestCiId(prNumber, env))
 }
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
@@ -199,13 +206,14 @@ export async function exchangeIdToken(idToken: string): Promise<string> {
  * Deletes the pull request's CI runner from Studio (`DELETE /v1/runners` on its public API).
  *
  * Returns `false` when Studio has no such runner, like a pull request that never ran the workflow
- * or one cleaned up already. The CI API key goes in `x-api-key`, never in the URL.
+ * or one cleaned up already. The CI API key goes in `x-api-key`, never in the URL. The CI id goes along with its
+ * hash, since a key from an ID token exchange deletes only the runners Studio can tell are this repository's.
  */
 export async function releaseRunner({ token, prNumber }: { token: string; prNumber: number }): Promise<boolean> {
   const response = await fetch(publicApiUrl('/runners'), {
     method: 'DELETE',
     headers: { 'content-type': 'application/json', 'x-api-key': token },
-    body: JSON.stringify({ machineToken: pullRequestMachineToken(prNumber) }),
+    body: JSON.stringify({ machineToken: pullRequestMachineToken(prNumber), id: pullRequestCiId(prNumber) }),
   })
 
   if (response.status === 404) return false
