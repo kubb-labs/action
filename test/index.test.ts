@@ -195,8 +195,8 @@ describe('run', () => {
       changes: {
         base: { id: 'snap-0', version: '1.0.0', commit: '9f3e2a1', createdAt: '2026-01-01T00:00:00.000Z' },
         added: ['a.ts', 'b.ts'],
-        changed: ['c.ts'],
-        removed: [],
+        modified: ['c.ts'],
+        deleted: [],
       },
     })
 
