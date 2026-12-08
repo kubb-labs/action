@@ -79,13 +79,13 @@ test('skips creating another pull request when one is already open', async () =>
   expect(createPull).not.toHaveBeenCalled()
 })
 
-const snapshot = {
-  id: 'snap-1',
+const build = {
+  id: 'build-1',
   name: '@acme/api',
   version: '1.0.0',
   integrity: 'sha512-abc',
   url: 'https://kubb.studio/packages/brave-otter/%40acme%2Fapi.tgz',
-  snapshotIdUrl: 'https://kubb.studio/packages/snap-1/snapshot.tgz',
+  buildIdUrl: 'https://kubb.studio/packages/build-1/build.tgz',
   expiresAt: '2026-01-08T00:00:00.000Z',
   runnerUrl: 'https://kubb.studio/runners/brave-otter',
   editorUrl: 'https://kubb.studio/runners/brave-otter/editor',
@@ -94,36 +94,36 @@ const snapshot = {
 test('does nothing off a pull request, where there is no comment to update', async () => {
   issueNumber = undefined
 
-  await updateComment(snapshot, 'gh-token')
+  await updateComment(build, 'gh-token')
 
   expect(createIssueComment).not.toHaveBeenCalled()
 })
 
-test('creates the comment on the first snapshot, with no changes block', async () => {
-  await updateComment(snapshot, 'gh-token')
+test('creates the comment on the first build, with no changes block', async () => {
+  await updateComment(build, 'gh-token')
 
   expect(createIssueComment).toHaveBeenCalledOnce()
   const body = createIssueComment.mock.calls[0]![0].body as string
   expect(body).toContain('npm i https://kubb.studio/packages/brave-otter/%40acme%2Fapi.tgz')
   expect(body).toContain('**[Open editor](https://kubb.studio/runners/brave-otter/editor)**')
   expect(body).not.toContain('| Compared to |')
-  expect(body).not.toContain('First snapshot')
+  expect(body).not.toContain('First build')
 })
 
-test('reports a first snapshot when Studio sent changes with no base', async () => {
-  await updateComment({ ...snapshot, changes: { base: null, added: ['pet.ts', 'user.ts'], modified: [], deleted: [] } }, 'gh-token')
+test('reports a first build when Studio sent changes with no base', async () => {
+  await updateComment({ ...build, changes: { base: null, added: ['pet.ts', 'user.ts'], modified: [], deleted: [] } }, 'gh-token')
 
   const body = createIssueComment.mock.calls[0]![0].body as string
-  expect(body).toContain('**First snapshot for this pull request**: 2 files generated')
+  expect(body).toContain('**First build for this pull request**: 2 files generated')
   expect(body).not.toContain('<details>')
 })
 
-test('summarizes and lists changes against the previous snapshot, linking its commit', async () => {
+test('summarizes and lists changes against the previous build, linking its commit', async () => {
   await updateComment(
     {
-      ...snapshot,
+      ...build,
       changes: {
-        base: { id: 'snap-0', version: '1.0.0', commit: '9f3e2a1bbccdd00112233445566778899aabbcc', createdAt: '2026-01-01T00:00:00.000Z' },
+        base: { id: 'build-0', version: '1.0.0', commit: '9f3e2a1bbccdd00112233445566778899aabbcc', createdAt: '2026-01-01T00:00:00.000Z' },
         added: ['models/PetStatus.ts'],
         modified: ['clients/updatePet.ts'],
         deleted: ['models/LegacyPetStatus.ts'],
@@ -134,23 +134,23 @@ test('summarizes and lists changes against the previous snapshot, linking its co
 
   const body = createIssueComment.mock.calls[0]![0].body as string
   expect(body).toContain(
-    '| Previous snapshot at [`9f3e2a1`](https://github.com/kubb-labs/action/commit/9f3e2a1bbccdd00112233445566778899aabbcc) | 1 added · 1 modified · 1 deleted |',
+    '| Previous build at [`9f3e2a1`](https://github.com/kubb-labs/action/commit/9f3e2a1bbccdd00112233445566778899aabbcc) | 1 added · 1 modified · 1 deleted |',
   )
   expect(body).toContain('```diff\n+ models/PetStatus.ts\n! clients/updatePet.ts\n- models/LegacyPetStatus.ts\n```')
-  expect(body).toContain('<summary>3 files changed since the previous snapshot</summary>')
+  expect(body).toContain('<summary>3 files changed since the previous build</summary>')
 })
 
 test('reports no changes without a file list when nothing changed', async () => {
   await updateComment(
     {
-      ...snapshot,
-      changes: { base: { id: 'snap-0', version: '1.0.0', createdAt: '2026-01-01T00:00:00.000Z' }, added: [], modified: [], deleted: [] },
+      ...build,
+      changes: { base: { id: 'build-0', version: '1.0.0', createdAt: '2026-01-01T00:00:00.000Z' }, added: [], modified: [], deleted: [] },
     },
     'gh-token',
   )
 
   const body = createIssueComment.mock.calls[0]![0].body as string
-  expect(body).toContain('| Previous snapshot at 2026-01-01 | No changes |')
+  expect(body).toContain('| Previous build at 2026-01-01 | No changes |')
   expect(body).toContain('Expires 2026-01-08 ·')
   expect(body).toContain('**[Download package](https://kubb.studio/packages/brave-otter/%40acme%2Fapi.tgz)**')
   expect(body).not.toContain('<details>')
@@ -161,8 +161,8 @@ test('caps the listed files and says how many more, past the GitHub comment size
 
   await updateComment(
     {
-      ...snapshot,
-      changes: { base: { id: 'snap-0', version: '1.0.0', createdAt: '2026-01-01T00:00:00.000Z' }, added, modified: [], deleted: [] },
+      ...build,
+      changes: { base: { id: 'build-0', version: '1.0.0', createdAt: '2026-01-01T00:00:00.000Z' }, added, modified: [], deleted: [] },
     },
     'gh-token',
   )
@@ -174,24 +174,24 @@ test('caps the listed files and says how many more, past the GitHub comment size
 })
 
 test('updates the existing comment instead of creating a second one', async () => {
-  listComments.mockResolvedValue([{ id: 7, body: '<!-- kubb-studio-snapshot -->\nold' }])
+  listComments.mockResolvedValue([{ id: 7, body: '<!-- kubb-studio-build -->\nold' }])
 
-  await updateComment(snapshot, 'gh-token')
+  await updateComment(build, 'gh-token')
 
   expect(updateIssueComment).toHaveBeenCalledWith(expect.objectContaining({ comment_id: 7 }))
   expect(createIssueComment).not.toHaveBeenCalled()
 })
 
-const main = { id: 'snap-main', version: '1.0.0', commit: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678', createdAt: '2026-01-01T00:00:00.000Z' }
+const main = { id: 'build-main', version: '1.0.0', commit: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678', createdAt: '2026-01-01T00:00:00.000Z' }
 
 function commentBody(): string {
   return (createIssueComment.mock.calls[0]![0] as { body: string }).body
 }
 
-test('leads with the changes against the base branch, linking its snapshot commit', async () => {
+test('leads with the changes against the base branch, linking its build commit', async () => {
   await updateComment(
     {
-      ...snapshot,
+      ...build,
       branchChanges: { branch: 'main', base: main, added: ['models/PetStatus.ts'], modified: ['models/Pet.ts'], deleted: [], baseFound: true },
       changes: { base: null, added: ['models/Pet.ts', 'models/PetStatus.ts'], modified: [], deleted: [] },
     },
@@ -204,12 +204,12 @@ test('leads with the changes against the base branch, linking its snapshot commi
   )
   expect(body).toContain('+ models/PetStatus.ts')
   expect(body).toContain('<summary>2 files changed compared to <code>main</code></summary>')
-  expect(body.indexOf('| Branch `main` at')).toBeLessThan(body.indexOf('First snapshot for this pull request'))
+  expect(body.indexOf('| Branch `main` at')).toBeLessThan(body.indexOf('First build for this pull request'))
 })
 
 test('says when the pull request changes nothing against the base branch', async () => {
   await updateComment(
-    { ...snapshot, branchChanges: { branch: 'main', base: { ...main, commit: undefined }, added: [], modified: [], deleted: [], baseFound: true } },
+    { ...build, branchChanges: { branch: 'main', base: { ...main, commit: undefined }, added: [], modified: [], deleted: [], baseFound: true } },
     'gh-token',
   )
 
@@ -217,23 +217,23 @@ test('says when the pull request changes nothing against the base branch', async
   expect(commentBody()).not.toContain('<details>')
 })
 
-test('says how to get a base branch snapshot when no runner has run there yet', async () => {
-  await updateComment({ ...snapshot, branchChanges: { branch: 'main', base: null, added: [], modified: [], deleted: [], baseFound: false } }, 'gh-token')
+test('says how to get a base branch build when no runner has run there yet', async () => {
+  await updateComment({ ...build, branchChanges: { branch: 'main', base: null, added: [], modified: [], deleted: [], baseFound: false } }, 'gh-token')
 
-  expect(commentBody()).toContain('**No snapshot of `main` to compare with yet.** Run this workflow on pushes to `main` to compare pull requests with it.')
+  expect(commentBody()).toContain('**No build of `main` to compare with yet.** Run this workflow on pushes to `main` to compare pull requests with it.')
 })
 
-test('says the package is new to the base branch when its runner exists but has no snapshot yet', async () => {
-  await updateComment({ ...snapshot, branchChanges: { branch: 'main', base: null, added: [], modified: [], deleted: [], baseFound: true } }, 'gh-token')
+test('says the package is new to the base branch when its runner exists but has no build yet', async () => {
+  await updateComment({ ...build, branchChanges: { branch: 'main', base: null, added: [], modified: [], deleted: [], baseFound: true } }, 'gh-token')
 
-  expect(commentBody()).toContain('**No snapshot of `main` for this package yet.**')
+  expect(commentBody()).toContain('**No build of `main` for this package yet.**')
   expect(commentBody()).not.toContain('Run this workflow on pushes to')
 })
 
 test("links the pull request's head commit, not the merge commit the run checks out", async () => {
   payload.pull_request = { head: { sha: 'feedface00112233445566778899aabbccddeeff' } }
 
-  await updateComment(snapshot, 'gh-token')
+  await updateComment(build, 'gh-token')
 
   expect(commentBody()).toContain(
     'commit <a href="https://github.com/kubb-labs/action/commit/feedface00112233445566778899aabbccddeeff"><code>feedfac</code></a>',
@@ -241,19 +241,19 @@ test("links the pull request's head commit, not the merge commit the run checks 
 })
 
 test('replaces the comment with the failure and a link to the run', async () => {
-  listComments.mockResolvedValue([{ id: 7, body: '<!-- kubb-studio-snapshot -->\nold' }])
+  listComments.mockResolvedValue([{ id: 7, body: '<!-- kubb-studio-build -->\nold' }])
 
-  await updateFailureComment('Snapshot job failed: offline', 'gh-token')
+  await updateFailureComment('Build job failed: offline', 'gh-token')
 
   const body = (updateIssueComment.mock.calls[0]![0] as { body: string }).body
-  expect(body).toContain('### Kubb snapshot failed')
-  expect(body).toContain('Snapshot job failed: offline')
+  expect(body).toContain('### Kubb build failed')
+  expect(body).toContain('Build job failed: offline')
   expect(body).toContain('https://github.com/kubb-labs/action/actions/runs/321')
   expect(body).not.toContain('npm i')
 })
 
 test('shows each diagnostic of a failed run in the rows kubb generate prints, with the log collapsed', async () => {
-  listComments.mockResolvedValue([{ id: 7, body: '<!-- kubb-studio-snapshot -->\nold' }])
+  listComments.mockResolvedValue([{ id: 7, body: '<!-- kubb-studio-build -->\nold' }])
 
   await updateFailureComment('kubb exited with 1\nlog tail', 'gh-token', [
     {
@@ -269,7 +269,7 @@ test('shows each diagnostic of a failed run in the rows kubb generate prints, wi
   ])
 
   const body = (updateIssueComment.mock.calls[0]![0] as { body: string }).body
-  expect(body).toContain('**Generation failed** · 1 error · 1 warning. No snapshot was published for this commit.')
+  expect(body).toContain('**Generation failed** · 1 error · 1 warning. No build was published for this commit.')
   // Each diagnostic is a GitHub alert: red for an error, yellow for a warning.
   expect(body).toContain('> [!CAUTION]\n> **error** `KUBB_REF_NOT_FOUND`: Could not find a definition for #/components/schemas/Missing.')
   expect(body).toContain('> | at | `#/components/schemas/Missing` |')

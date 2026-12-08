@@ -16,7 +16,7 @@ const TOOL_NAME = 'kubb-tsdown'
 export const TSDOWN_VERSION = manifest.dependencies.tsdown
 
 /**
- * Returns the folder whose `tsdown` the snapshot finds on PATH, or `undefined` when the repository installs tsdown
+ * Returns the folder whose `tsdown` the build finds on PATH, or `undefined` when the repository installs tsdown
  * itself. The first call on a runner installs the locked tsdown into the tool cache, without install scripts.
  */
 export async function provideTsdown(workingDirectory: string): Promise<string | undefined> {
@@ -27,7 +27,7 @@ export async function provideTsdown(workingDirectory: string): Promise<string | 
 }
 
 async function installTsdown(): Promise<string> {
-  core.info(`Installing tsdown ${TSDOWN_VERSION} for the snapshot build, since the repository has none.`)
+  core.info(`Installing tsdown ${TSDOWN_VERSION} for the Kubb build, since the repository has none.`)
   const dir = await mkdtemp(join(tmpdir(), 'kubb-tsdown-'))
   await writeFile(join(dir, 'package.json'), JSON.stringify(manifest))
   await writeFile(join(dir, 'package-lock.json'), JSON.stringify(lockfile))

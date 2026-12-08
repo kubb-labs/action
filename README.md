@@ -9,23 +9,23 @@
 
 # Kubb GitHub Action
 
-The Kubb GitHub Action generates a package snapshot from CI and publishes it to Kubb Studio. It
+The Kubb GitHub Action generates a package build from CI and publishes it to Kubb Studio. It
 reuses one CI runner per pull request, updates one pull-request comment, and skips fork pull
 requests because their secrets are unavailable.
 
-It runs `kubb studio snapshot`, the same command any CI can run directly (GitLab, Bitbucket,
+It runs `kubb studio build`, the same command any CI can run directly (GitLab, Bitbucket,
 Jenkins, and others). This action handles the GitHub-specific parts: opening an init pull request
 when a repository has no `kubb.config.ts` yet, installing the repository's dependencies, posting
-the snapshot as a pull-request comment, and providing tsdown when the repository has none.
+the build as a pull-request comment, and providing tsdown when the repository has none.
 
 ```yaml
-name: Kubb snapshot
+name: Kubb build
 
 on:
   pull_request:
     # `closed` deletes the pull request's Studio runner. GitHub leaves it out by default.
     types: [opened, synchronize, reopened, closed]
-  # Snapshots of main are what pull requests compare with.
+  # Builds of main are what pull requests compare with.
   push:
     branches: [main]
 
@@ -36,7 +36,7 @@ permissions:
   id-token: write
 
 jobs:
-  snapshot:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -45,7 +45,7 @@ jobs:
 
 The workflow needs no secret once the repository is added in Kubb Studio, under Settings, Integrations, GitHub.
 Each run asks GitHub for an ID token and swaps it at Studio for a CI key that lives one hour and publishes
-snapshots for this repository only.
+builds for this repository only.
 
 Studio trusts one workflow file per repository, `.github/workflows/kubb.yml` when Studio opened the setup pull
 request. After you rename the file or move the action to another workflow, change the trusted workflow on the same
@@ -66,8 +66,8 @@ When a pull request closes, the action deletes its CI runner through Studio's pu
 the `KUBB_STUDIO_URL` host with `api.` in front, such as `https://api.kubb.studio` for `https://kubb.studio` and
 `https://api.dev.kubb.studio` for `https://dev.kubb.studio`.
 
-The snapshot takes its package name and version from `package.json`. Set `package-name` or
-`package-version` to override them, for example to tag each pull request's snapshot:
+The build takes its package name and version from `package.json`. Set `package-name` or
+`package-version` to override them, for example to tag each pull request's build:
 
 ```yaml
 - uses: kubb-labs/action@v0
@@ -83,16 +83,16 @@ can inspect files, comment on lines, and preview `docs.html` after the runner ex
 output exposes the same link. Below the install line it
 shows what changed in the generated files, each with a collapsed file list:
 
-| Section                                 | Compared with                                         | Needs                                            |
-| --------------------------------------- | ----------------------------------------------------- | ------------------------------------------------ |
-| **Changes against `main`**              | The latest snapshot of the pull request's base branch | The workflow running on pushes to that branch    |
-| **Changes since the previous snapshot** | The previous snapshot on the same pull request        | Nothing: the first push reports a first snapshot |
+| Section                              | Compared with                                      | Needs                                         |
+| ------------------------------------ | -------------------------------------------------- | --------------------------------------------- |
+| **Changes against `main`**           | The latest build of the pull request's base branch | The workflow running on pushes to that branch |
+| **Changes since the previous build** | The previous build on the same pull request        | Nothing: the first push reports a first build |
 
 When a pull request closes, the action deletes its Studio runner. If that fails, it logs a warning
 and Studio's idle cleanup removes the runner later.
 
-Snapshots expire after a week, so add a `schedule` trigger if the base branch can go a week
-without a push. When a snapshot fails, the comment shows the error and links the run. See the
+Builds expire after a week, so add a `schedule` trigger if the base branch can go a week
+without a push. When a build fails, the comment shows the error and links the run. See the
 [Kubb Studio guide](https://kubb.dev/docs/5.x/integrations/studio) and the
 [GitHub Actions guide](https://kubb.dev/docs/5.x/integrations/github-actions).
 
