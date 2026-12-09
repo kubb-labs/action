@@ -6,6 +6,9 @@ import { captureCommand } from './process.js'
 
 const hostedStudioUrl = 'https://kubb.studio'
 
+/** How far `--bump` raises the last release. */
+export type Bump = 'patch' | 'minor' | 'major'
+
 function studioUrlOf(env: Record<string, string | undefined>): string {
   return (env.KUBB_STUDIO_URL ?? hostedStudioUrl).replace(/\/$/, '')
 }
@@ -121,20 +124,20 @@ export async function runBuild({
   workingDirectory,
   config,
   token,
-  packageName,
   packageVersion,
+  bump,
 }: {
   workingDirectory: string
   config: string
   token: string
-  /** Overrides the name in package.json. */
-  packageName?: string
-  /** Overrides the version in package.json. */
+  /** An exact version. Takes precedence over `bump` and the version in package.json. */
   packageVersion?: string
+  /** Raises the last release when `packageVersion` is unset. */
+  bump?: Bump
 }): Promise<BuildDetails> {
   const { command, args } = resolveKubbBinary(workingDirectory)
   console.info(`Kubb Studio build: binary=${command}, url=${studioUrl}`)
-  const overrides = [...(packageName ? ['--name', packageName] : []), ...(packageVersion ? ['--package-version', packageVersion] : [])]
+  const overrides = packageVersion ? ['--package-version', packageVersion] : bump ? ['--bump', bump] : []
   const stdout = await captureCommand(command, [...args, 'studio', 'build', '--json', '--config', config, '--url', studioUrl, ...overrides], {
     ...process.env,
     KUBB_TOKEN: token,
