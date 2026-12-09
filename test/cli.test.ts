@@ -86,7 +86,7 @@ describe('runBuild', () => {
     expect(info).toHaveBeenCalledWith(`Kubb Studio build: binary=${command}, url=https://kubb.studio`)
   })
 
-  it('passes the package name and version overrides to the CLI', async () => {
+  it('passes the version and bump overrides to the CLI', async () => {
     const project = makeProject(true)
     vi.spyOn(console, 'info').mockImplementation(() => {})
     vi.mocked(captureCommand).mockResolvedValue(
@@ -102,7 +102,7 @@ describe('runBuild', () => {
       }),
     )
 
-    await runBuild({ workingDirectory: project, config: '/repo/kubb.config.ts', token: 'ci-token', packageName: '@acme/api', packageVersion: '2.0.0-pr.12' })
+    await runBuild({ workingDirectory: project, config: '/repo/kubb.config.ts', token: 'ci-token', packageVersion: '2.0.0-beta.1', bump: 'minor' })
 
     const [, args] = vi.mocked(captureCommand).mock.calls[0]!
     expect(args).toEqual([
@@ -113,10 +113,10 @@ describe('runBuild', () => {
       '/repo/kubb.config.ts',
       '--url',
       'https://kubb.studio',
-      '--name',
-      '@acme/api',
       '--package-version',
-      '2.0.0-pr.12',
+      '2.0.0-beta.1',
+      '--bump',
+      'minor',
     ])
   })
 

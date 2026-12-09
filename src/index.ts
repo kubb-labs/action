@@ -64,8 +64,8 @@ export async function run(): Promise<void> {
         workingDirectory: process.cwd(),
         config,
         token: apiKey,
-        packageName: core.getInput('package-name') || undefined,
         packageVersion: core.getInput('package-version') || undefined,
+        bump: core.getInput('bump') || undefined,
       }),
     )
   })().catch(async (error: unknown) => {
