@@ -1,9 +1,8 @@
 import { hash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { delimiter, join } from 'node:path'
+import { join } from 'node:path'
 import { findLockfile } from './install.js'
 import { captureCommand } from './process.js'
-import { provideTsdown } from './tsdown.js'
 
 const hostedStudioUrl = 'https://kubb.studio'
 
@@ -94,8 +93,8 @@ export type BuildDetails = {
  * Where to run `kubb` from: the target repository's own install when it has one, since that is
  * the Kubb version its config and plugins are built against. In a workspace that hoists `kubb`,
  * that install sits next to the lockfile. Falls back to `npx`, so a repository
- * with no local `@kubb/cli` still works. `@kubb/studio` is an optional peer of `@kubb/cli` that loads
- * lazily, so the `npx` fallback names both. Either way the build uses the tsdown {@link runBuild} provides.
+ * with no local `@kubb/cli` still works. `@kubb/studio` is an optional peer of `@kubb/cli`, and the CLI loads
+ * `@kubb/build` at run time, so the `npx` fallback names all three. `@kubb/build` brings the tsdown the build compiles with.
  */
 export function resolveKubbBinary(workingDirectory: string): { command: string; args: Array<string> } {
   const root = findLockfile(workingDirectory)?.root
@@ -108,7 +107,7 @@ export function resolveKubbBinary(workingDirectory: string): { command: string; 
     return { command: localBinary, args: [] }
   }
 
-  return { command: 'npx', args: ['--yes', '--package', '@kubb/cli@^5.36.0', '--package', '@kubb/studio@^5.36.0', 'kubb'] }
+  return { command: 'npx', args: ['--yes', '--package', '@kubb/cli@^5.38.0', '--package', '@kubb/studio@^5.38.0', '--package', '@kubb/build@^5.38.0', 'kubb'] }
 }
 
 /**
@@ -136,10 +135,8 @@ export async function runBuild({
   const { command, args } = resolveKubbBinary(workingDirectory)
   console.info(`Kubb Studio build: binary=${command}, url=${studioUrl}`)
   const overrides = [...(packageName ? ['--name', packageName] : []), ...(packageVersion ? ['--package-version', packageVersion] : [])]
-  const tsdownBin = await provideTsdown(workingDirectory)
   const stdout = await captureCommand(command, [...args, 'studio', 'build', '--json', '--config', config, '--url', studioUrl, ...overrides], {
     ...process.env,
-    ...(tsdownBin && { PATH: `${tsdownBin}${delimiter}${process.env.PATH}` }),
     KUBB_TOKEN: token,
   })
 

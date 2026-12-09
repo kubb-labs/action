@@ -1,8 +1,0 @@
-{
-  "name": "kubb-action-tsdown",
-  "private": true,
-  "description": "The tsdown the action puts on PATH for `kubb studio build` when a repository has none. Install with `npm ci --ignore-scripts`.",
-  "dependencies": {
-    "tsdown": "0.23.7"
-  }
-}

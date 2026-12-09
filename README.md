@@ -15,8 +15,9 @@ requests because their secrets are unavailable.
 
 It runs `kubb studio build`, the same command any CI can run directly (GitLab, Bitbucket,
 Jenkins, and others). This action handles the GitHub-specific parts: opening an init pull request
-when a repository has no `kubb.config.ts` yet, installing the repository's dependencies, posting
-the build as a pull-request comment, and providing tsdown when the repository has none.
+when a repository has no `kubb.config.ts` yet, installing the repository's dependencies, and posting
+the build as a pull-request comment. The repository needs no tsdown: with Kubb 5.38.0 or later,
+`kubb studio build` packs the build with `@kubb/build`, which brings its own.
 
 ```yaml
 name: Kubb build
