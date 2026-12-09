@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../src/utils/process.js', () => ({ captureCommand: vi.fn() }))
+vi.mock('../src/utils/process.js', () => ({ captureCommand: vi.fn(), runCommand: vi.fn() }))
 
-const { captureCommand } = await import('../src/utils/process.js')
+const { captureCommand, runCommand } = await import('../src/utils/process.js')
 const { exchangeIdToken, parseFailureDiagnostics, publicApiUrl, pullRequestCiId, pullRequestMachineToken, releaseRunner, resolveKubbBinary, runBuild } =
   await import('../src/utils/cli.js')
 
@@ -55,6 +55,64 @@ describe('resolveKubbBinary', () => {
       command: 'npx',
       args: ['--yes', '--package', '@kubb/cli@^5.38.0', '--package', '@kubb/studio@^5.38.0', '--package', '@kubb/build@^5.38.0', 'kubb'],
     })
+  })
+})
+
+/** Writes `node_modules/<name>/package.json` under `dir`. */
+function installPackage(dir: string, name: string, version: string): void {
+  mkdirSync(path.join(dir, 'node_modules', name), { recursive: true })
+  writeFileSync(path.join(dir, 'node_modules', name, 'package.json'), JSON.stringify({ name, version }))
+}
+
+describe('@kubb/build install', () => {
+  const output = JSON.stringify({ id: 'build-1', runnerUrl: 'https://kubb.studio/runners/brave-otter' })
+
+  beforeEach(() => {
+    vi.spyOn(console, 'info').mockImplementation(() => {})
+    vi.mocked(captureCommand).mockResolvedValue(output)
+  })
+
+  it('installs the CLI version of @kubb/build and passes its folder as KUBB_BUILD_PATH when the project has none', async () => {
+    const project = makeProject(true)
+    installPackage(project, '@kubb/cli', '5.40.0')
+    const runnerTemp = mkdtempSync(path.join(tmpdir(), 'kubb-runner-temp-'))
+    tempDirs.push(runnerTemp)
+    vi.stubEnv('RUNNER_TEMP', runnerTemp)
+
+    await runBuild({ workingDirectory: project, config: '/repo/kubb.config.ts', token: 'ci-token' })
+
+    const buildPath = path.join(runnerTemp, 'kubb-build')
+    expect(runCommand).toHaveBeenCalledWith('npm', ['install', '--prefix', buildPath, '--no-audit', '--no-fund', '--no-package-lock', '@kubb/build@5.40.0'])
+    expect(vi.mocked(captureCommand).mock.calls[0]![2]?.KUBB_BUILD_PATH).toBe(buildPath)
+  })
+
+  it('reads the version from kubb when the project depends on kubb', async () => {
+    const project = makeProject(true)
+    installPackage(project, 'kubb', '5.41.1')
+    vi.stubEnv('RUNNER_TEMP', project)
+
+    await runBuild({ workingDirectory: project, config: '/repo/kubb.config.ts', token: 'ci-token' })
+
+    expect(vi.mocked(runCommand).mock.calls[0]![1]).toContain('@kubb/build@5.41.1')
+  })
+
+  it('installs nothing when the project has @kubb/build', async () => {
+    const project = makeProject(true)
+    installPackage(project, '@kubb/cli', '5.40.0')
+    installPackage(project, '@kubb/build', '5.40.0')
+
+    await runBuild({ workingDirectory: project, config: '/repo/kubb.config.ts', token: 'ci-token' })
+
+    expect(runCommand).not.toHaveBeenCalled()
+    expect(vi.mocked(captureCommand).mock.calls[0]![2]?.KUBB_BUILD_PATH).toBeUndefined()
+  })
+
+  it('installs nothing for the npx fallback, which brings its own @kubb/build', async () => {
+    const project = makeProject(false)
+
+    await runBuild({ workingDirectory: project, config: '/repo/kubb.config.ts', token: 'ci-token' })
+
+    expect(runCommand).not.toHaveBeenCalled()
   })
 })
 
