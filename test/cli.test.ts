@@ -5,10 +5,8 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../src/utils/process.js', () => ({ captureCommand: vi.fn() }))
-vi.mock('../src/utils/tsdown.js', () => ({ provideTsdown: vi.fn() }))
 
 const { captureCommand } = await import('../src/utils/process.js')
-const { provideTsdown } = await import('../src/utils/tsdown.js')
 const { exchangeIdToken, parseFailureDiagnostics, publicApiUrl, pullRequestCiId, pullRequestMachineToken, releaseRunner, resolveKubbBinary, runBuild } =
   await import('../src/utils/cli.js')
 
@@ -50,12 +48,12 @@ describe('resolveKubbBinary', () => {
     expect(resolveKubbBinary(path.join(root, 'packages', 'api'))).toEqual({ command: path.join(root, 'node_modules', '.bin', 'kubb'), args: [] })
   })
 
-  it('falls back to npx with both @kubb/cli and @kubb/studio when the project has no local kubb', () => {
+  it('falls back to npx with @kubb/cli, @kubb/studio and @kubb/build when the project has no local kubb', () => {
     const project = makeProject(false)
 
     expect(resolveKubbBinary(project)).toEqual({
       command: 'npx',
-      args: ['--yes', '--package', '@kubb/cli@^5.36.0', '--package', '@kubb/studio@^5.36.0', 'kubb'],
+      args: ['--yes', '--package', '@kubb/cli@^5.38.0', '--package', '@kubb/studio@^5.38.0', '--package', '@kubb/build@^5.38.0', 'kubb'],
     })
   })
 })
@@ -86,19 +84,6 @@ describe('runBuild', () => {
     expect(args).toEqual(['studio', 'build', '--json', '--config', '/repo/kubb.config.ts', '--url', 'https://kubb.studio'])
     expect(env?.KUBB_TOKEN).toBe('ci-token')
     expect(info).toHaveBeenCalledWith(`Kubb Studio build: binary=${command}, url=https://kubb.studio`)
-  })
-
-  it('puts the tsdown the action provides first on PATH for the CLI', async () => {
-    const project = makeProject(true)
-    vi.spyOn(console, 'info').mockImplementation(() => {})
-    vi.mocked(provideTsdown).mockResolvedValue('/tool-cache/kubb-tsdown/0.23.7/x64/node_modules/.bin')
-    vi.mocked(captureCommand).mockResolvedValue(JSON.stringify({ id: 'build-1', runnerUrl: 'https://kubb.studio/runners/brave-otter' }))
-
-    await runBuild({ workingDirectory: project, config: '/repo/kubb.config.ts', token: 'ci-token' })
-
-    expect(provideTsdown).toHaveBeenCalledWith(project)
-    const [, , env] = vi.mocked(captureCommand).mock.calls[0]!
-    expect(env?.PATH?.split(path.delimiter)[0]).toBe('/tool-cache/kubb-tsdown/0.23.7/x64/node_modules/.bin')
   })
 
   it('passes the package name and version overrides to the CLI', async () => {
