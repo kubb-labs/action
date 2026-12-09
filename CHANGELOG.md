@@ -1,5 +1,11 @@
 # @kubb-labs/action
 
+## 0.12.1
+
+### Patch Changes
+
+- dbd9494: When the action cannot install `@kubb/build`, the error now says to add it as a devDependency. A registry guard with a minimum package age, such as Safe Chain, can hide the recent versions a fresh install resolves.
+
 ## 0.12.0
 
 ### Minor Changes
