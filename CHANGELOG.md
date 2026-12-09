@@ -1,5 +1,11 @@
 # @kubb-labs/action
 
+## 0.12.2
+
+### Patch Changes
+
+- 401b610: The action now opens the `chore: initialize Kubb` pull request when the repository has no OpenAPI file yet. Before, `kubb init` failed its first generation and the run stopped with `npx exited with 1`. The pull request now says what to fix before you merge, and its commit leaves out `node_modules`.
+
 ## 0.12.1
 
 ### Patch Changes
