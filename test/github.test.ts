@@ -28,6 +28,7 @@ vi.mock('@actions/github', () => ({
     repo: { owner: 'kubb-labs', repo: 'action' },
     payload,
     runId: 321,
+    serverUrl: 'https://github.com',
     get issue() {
       return { owner: 'kubb-labs', repo: 'action', number: issueNumber }
     },
@@ -40,6 +41,8 @@ const { initConfig, updateComment, updateFailureComment } = await import('../src
 
 beforeEach(() => {
   vi.clearAllMocks()
+  runCommand.mockReset().mockResolvedValue(undefined)
+  existsSync.mockReset()
   issueNumber = 42
   delete payload.pull_request
   listPulls.mockResolvedValue([])
@@ -67,6 +70,34 @@ test('runs `kubb init --yes` and opens an initialization pull request when no co
   const commandNames = runCommand.mock.calls.map((call) => call[0])
   expect(commandNames).toEqual(['git', 'git', 'npx', 'git', 'git', 'git', 'git', 'git'])
   expect(createPull).toHaveBeenCalledWith(expect.objectContaining({ owner: 'kubb-labs', repo: 'action', base: 'main', title: 'chore: initialize Kubb' }))
+})
+
+test('still opens the pull request when `kubb init` wrote the config but its first generation failed', async () => {
+  // No config before the run, one after it.
+  existsSync.mockReturnValueOnce(false).mockReturnValue(true)
+  runCommand.mockImplementation((command: string) => (command === 'npx' ? Promise.reject(new Error('npx exited with 1')) : Promise.resolve()))
+
+  await expect(initConfig('gh-token', 'kubb.config.ts')).resolves.toBe(true)
+
+  const body = createPull.mock.calls[0]![0].body as string
+  expect(body).toContain('Kubb could not generate from this config yet')
+  expect(body).toContain('https://github.com/kubb-labs/action/actions/runs/321')
+})
+
+test('fails when `kubb init` failed before it wrote a config', async () => {
+  existsSync.mockReturnValue(false)
+  runCommand.mockImplementation((command: string) => (command === 'npx' ? Promise.reject(new Error('npx exited with 1')) : Promise.resolve()))
+
+  await expect(initConfig('gh-token', 'kubb.config.ts')).rejects.toThrow('npx exited with 1')
+  expect(createPull).not.toHaveBeenCalled()
+})
+
+test('leaves node_modules out of the initialization commit', async () => {
+  existsSync.mockReturnValue(false)
+
+  await initConfig('gh-token', 'kubb.config.ts')
+
+  expect(runCommand).toHaveBeenCalledWith('git', ['add', '-A', '--', '.', ':(exclude,glob)**/node_modules/**'])
 })
 
 test('skips creating another pull request when one is already open', async () => {

@@ -86,6 +86,10 @@ A pull request build ignores `package-version` and `bump`, and gets a prerelease
 To let the action open the init pull request, turn on Allow GitHub Actions to create and approve
 pull requests under Settings > Actions > General.
 
+The init pull request sets `input` to the first `openapi*` or `swagger*` file in the repository, or to
+`./openapi.yaml` when it finds none. Without that file the pull request still opens, with a warning to
+add the file or change `input` before you merge.
+
 The pull-request comment links to the generated package and its read-only Studio editor, so reviewers
 can inspect files, comment on lines, and preview `docs.html` after the runner exits. The `editor-url`
 output exposes the same link. Below the install line it
