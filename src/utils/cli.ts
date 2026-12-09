@@ -143,7 +143,16 @@ export function localKubbVersion(binary: string): string | undefined {
  */
 export async function installBuildPackage(version: string, dir = join(process.env.RUNNER_TEMP || tmpdir(), 'kubb-build')): Promise<string> {
   mkdirSync(dir, { recursive: true })
-  await runCommand('npm', ['install', '--prefix', dir, '--no-audit', '--no-fund', '--no-package-lock', `@kubb/build@${version}`])
+  const pkg = `@kubb/build@${version}`
+  try {
+    await runCommand('npm', ['install', '--prefix', dir, '--no-audit', '--no-fund', '--no-package-lock', pkg])
+  } catch (error) {
+    // A registry guard such as a minimum package age can hide the versions a fresh install resolves.
+    throw new Error(
+      `Could not install ${pkg}: ${error instanceof Error ? error.message : String(error)}. Add @kubb/build as a devDependency at the version of kubb, so the build uses the version your lockfile pins.`,
+      { cause: error },
+    )
+  }
   return dir
 }
 

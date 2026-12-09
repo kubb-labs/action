@@ -96,6 +96,18 @@ describe('@kubb/build install', () => {
     expect(vi.mocked(runCommand).mock.calls[0]![1]).toContain('@kubb/build@5.41.1')
   })
 
+  it('says to add @kubb/build as a devDependency when the install fails', async () => {
+    const project = makeProject(true)
+    installPackage(project, '@kubb/cli', '5.40.0')
+    vi.stubEnv('RUNNER_TEMP', project)
+    vi.mocked(runCommand).mockRejectedValueOnce(new Error('npm exited with 1'))
+
+    await expect(runBuild({ workingDirectory: project, config: '/repo/kubb.config.ts', token: 'ci-token' })).rejects.toThrow(
+      'Could not install @kubb/build@5.40.0: npm exited with 1. Add @kubb/build as a devDependency at the version of kubb, so the build uses the version your lockfile pins.',
+    )
+    expect(captureCommand).not.toHaveBeenCalled()
+  })
+
   it('installs nothing when the project has @kubb/build', async () => {
     const project = makeProject(true)
     installPackage(project, '@kubb/cli', '5.40.0')
