@@ -18,7 +18,8 @@ Jenkins, and others). This action handles the GitHub-specific parts: opening an 
 when a repository has no `kubb.config.ts` yet, installing the repository's dependencies, and posting
 the build as a pull-request comment. The repository needs no tsdown: with Kubb 5.38.0 or later,
 `kubb studio build` packs the build with `@kubb/build`, which brings its own. When the repository has no `@kubb/build`, the action installs the one that matches
-its Kubb version, so the repository needs Kubb 5.40.0 or later or its own `@kubb/build`.
+its Kubb version, so the repository needs Kubb 5.40.0 or later or its own `@kubb/build`. If that
+install fails, for example behind a registry guard with a minimum package age, add `@kubb/build` as a devDependency.
 
 ```yaml
 name: Kubb build
