@@ -7,7 +7,11 @@ const existsSync = vi.fn()
 const mkdirSync = vi.fn()
 const renameSync = vi.fn()
 const readFileSync = vi.fn()
-vi.mock('node:fs', () => ({ existsSync, mkdirSync, readFileSync, renameSync }))
+const writeFileSync = vi.fn()
+vi.mock('node:fs', () => ({ existsSync, mkdirSync, readFileSync, renameSync, writeFileSync }))
+
+const warning = vi.fn()
+vi.mock('@actions/core', () => ({ warning }))
 
 const listPulls = vi.fn().mockResolvedValue([])
 const createPull = vi.fn().mockResolvedValue(undefined)
@@ -94,12 +98,20 @@ test('fails when `kubb init` failed before it wrote a config', async () => {
   expect(createPull).not.toHaveBeenCalled()
 })
 
+/** The pathspecs `git add` read from its pathspec file. */
+function addedPathspecs(): Array<string> {
+  return (writeFileSync.mock.calls[0]![1] as string).split('\0')
+}
+
 test('leaves node_modules out of the initialization commit', async () => {
   existsSync.mockReturnValue(false)
 
   await initConfig('gh-token', 'kubb.config.ts')
 
-  expect(runCommand).toHaveBeenCalledWith('git', ['add', '-A', '--', '.', ':(exclude,glob)**/node_modules/**'])
+  const pathspecFile = writeFileSync.mock.calls[0]![0] as string
+  expect(pathspecFile).toContain('kubb-init-pathspec-321')
+  expect(runCommand).toHaveBeenCalledWith('git', ['add', '-A', `--pathspec-from-file=${pathspecFile}`, '--pathspec-file-nul'])
+  expect(addedPathspecs()).toEqual(['.', ':(exclude,glob)**/node_modules/**'])
 })
 
 test('leaves the generated files and kubb-lock.json out of the initialization commit', async () => {
@@ -111,16 +123,27 @@ test('leaves the generated files and kubb-lock.json out of the initialization co
 
   await initConfig('gh-token', 'kubb.config.ts')
 
-  expect(runCommand).toHaveBeenCalledWith('git', [
-    'add',
-    '-A',
-    '--',
-    '.',
-    ':(exclude,glob)**/node_modules/**',
-    ':(exclude,literal)kubb-lock.json',
-    ':(exclude,literal)src/gen/types/Pet.ts',
-  ])
-  expect(createPull.mock.calls[0]![0].body).toContain('not the generated files')
+  expect(addedPathspecs()).toEqual(['.', ':(exclude,glob)**/node_modules/**', ':(exclude,literal)kubb-lock.json', ':(exclude,literal)src/gen/types/Pet.ts'])
+  expect(warning).not.toHaveBeenCalled()
+})
+
+test('warns when kubb-lock.json cannot be read, and still leaves it out of the initialization commit', async () => {
+  existsSync.mockReturnValueOnce(false).mockReturnValue(true)
+  readFileSync.mockReturnValue('{')
+
+  await initConfig('gh-token', 'kubb.config.ts')
+
+  expect(addedPathspecs()).toEqual(['.', ':(exclude,glob)**/node_modules/**', ':(exclude,literal)kubb-lock.json'])
+  expect(warning).toHaveBeenCalledWith('Could not read kubb-lock.json, so the init pull request may include generated files.')
+})
+
+test('says in the initialization pull request that the generated files are left out', async () => {
+  existsSync.mockReturnValue(false)
+
+  await initConfig('gh-token', 'kubb.config.ts')
+
+  const body = createPull.mock.calls[0]![0].body as string
+  expect(body).toContain('adds the Kubb config and its dependencies, not the generated files')
 })
 
 test('skips creating another pull request when one is already open', async () => {
