@@ -1,5 +1,11 @@
 # @kubb-labs/action
 
+## 0.12.3
+
+### Patch Changes
+
+- 796a21e: The init pull request no longer commits the generated files or `kubb-lock.json`. It adds only the Kubb config and its dependencies. Builds publish the generated files to Kubb Studio and never commit them.
+
 ## 0.12.2
 
 ### Patch Changes
