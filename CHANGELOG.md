@@ -1,5 +1,33 @@
 # @kubb-labs/action
 
+## 0.11.0
+
+### Minor Changes
+
+- 48dcbaa: Remove the `package-name` input: Kubb Studio names the build's package after the repository's Kubb Studio project, and the CLI no longer takes `--name`. Delete `package-name` from your workflow; the package now takes the project's name.
+
+  Add a `bump` input (`patch`, `minor` or `major`) that the action passes as `--bump`. When both are set, `package-version` takes precedence and the action sends only `--package-version`. Any other `bump` value fails the run before it starts.
+
+  A `package-version` must now be new and higher than the last release, so a fixed value such as `0.0.0-pr.N` fails a build outside a pull request. A pull request build ignores `package-version` and `bump` and gets a prerelease such as `1.0.29-pr.42.186`.
+
+- eba5d89: The action no longer installs tsdown. From Kubb 5.38.0, `kubb studio build` packs the build with `@kubb/build`, which brings its own tsdown, so the repository needs none.
+
+  - Without a local Kubb install, the `npx` fallback now runs `@kubb/cli@^5.38.0` with `@kubb/studio@^5.38.0` and `@kubb/build@^5.38.0`.
+  - A repository that runs Kubb 5.37.0 or earlier needs `tsdown` in its devDependencies, or an upgrade to Kubb 5.38.0.
+
+- 0fef107: Rename snapshot to build, to match Kubb Studio and the `kubb studio build` command. This is a breaking change with no alias for the old names.
+
+  - Runs `kubb studio build --json` instead of `kubb studio snapshot --json`, and reads `buildIdUrl` from its output.
+  - Renames the action to `Kubb build`.
+  - Marks the pull request comment with `<!-- kubb-studio-build -->`. A pull request that already has a snapshot comment gets a new comment on its next run.
+
+  ```diff
+  - steps.kubb.outputs.snapshot-id
+  + steps.kubb.outputs.build-id
+  ```
+
+  - To upgrade, read `build-id` instead of `snapshot-id` in your workflow, and use a Kubb CLI that has `kubb studio build`.
+
 ## 0.10.2
 
 ### Patch Changes
