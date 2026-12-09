@@ -17,7 +17,8 @@ It runs `kubb studio build`, the same command any CI can run directly (GitLab, B
 Jenkins, and others). This action handles the GitHub-specific parts: opening an init pull request
 when a repository has no `kubb.config.ts` yet, installing the repository's dependencies, and posting
 the build as a pull-request comment. The repository needs no tsdown: with Kubb 5.38.0 or later,
-`kubb studio build` packs the build with `@kubb/build`, which brings its own.
+`kubb studio build` packs the build with `@kubb/build`, which brings its own. When the repository has no `@kubb/build`, the action installs the one that matches
+its Kubb version, so the repository needs Kubb 5.40.0 or later or its own `@kubb/build`.
 
 ```yaml
 name: Kubb build
@@ -165,8 +166,8 @@ The action runs `npm`, `npx`, `pnpm`, `yarn`, and `bun` by name from `PATH`, so 
 that shims them, such as [Aikido Safe Chain](https://github.com/AikidoSec/safe-chain), checks the
 packages they install. The pnpm or Yarn release that corepack downloads is not checked. To check
 it too, install pnpm or Yarn with a setup step instead. Install Safe Chain in a step before the
-action, then verify the shim of each package manager the action runs: npm, npx for the fallback when there is
-no local `kubb`, and the one your lockfile uses. Safe Chain shims each manager separately, so a working npm shim does not mean the
+action, then verify the shim of each package manager the action runs: npm, which installs `@kubb/build`
+when the repository has none, npx for the fallback when there is no local `kubb`, and the one your lockfile uses. Safe Chain shims each manager separately, so a working npm shim does not mean the
 pnpm one works. With pnpm or Yarn, install it with a setup step before this check.
 
 ```yaml

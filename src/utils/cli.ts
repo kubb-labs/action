@@ -1,8 +1,9 @@
 import { hash } from 'node:crypto'
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
 import { findLockfile } from './install.js'
-import { captureCommand } from './process.js'
+import { captureCommand, runCommand } from './process.js'
 
 const hostedStudioUrl = 'https://kubb.studio'
 
@@ -96,7 +97,7 @@ export type BuildDetails = {
  * Where to run `kubb` from: the target repository's own install when it has one, since that is
  * the Kubb version its config and plugins are built against. In a workspace that hoists `kubb`,
  * that install sits next to the lockfile. Falls back to `npx`, so a repository
- * with no local `@kubb/cli` still works. `@kubb/studio` is an optional peer of `@kubb/cli`, and the CLI loads
+ * with no local `@kubb/cli` still works. A local CLI without `@kubb/build` next to it gets one from {@link installBuildPackage}. `@kubb/studio` is an optional peer of `@kubb/cli`, and the CLI loads
  * `@kubb/build` at run time, so the `npx` fallback names all three. `@kubb/build` brings the tsdown the build compiles with.
  */
 export function resolveKubbBinary(workingDirectory: string): { command: string; args: Array<string> } {
@@ -111,6 +112,39 @@ export function resolveKubbBinary(workingDirectory: string): { command: string; 
   }
 
   return { command: 'npx', args: ['--yes', '--package', '@kubb/cli@^5.38.0', '--package', '@kubb/studio@^5.38.0', '--package', '@kubb/build@^5.38.0', 'kubb'] }
+}
+
+/**
+ * Whether `@kubb/build` sits in the `node_modules` of `dir` or a folder above it, where `kubb studio build` looks for it.
+ */
+export function hasBuildPackage(dir: string): boolean {
+  for (let current = resolve(dir); ; current = dirname(current)) {
+    if (existsSync(join(current, 'node_modules', '@kubb', 'build', 'package.json'))) return true
+    if (dirname(current) === current) return false
+  }
+}
+
+/**
+ * The Kubb version a local `node_modules/.bin/kubb` runs, read from `@kubb/cli` or `kubb` in the same `node_modules`,
+ * or `undefined` when neither is there.
+ */
+export function localKubbVersion(binary: string): string | undefined {
+  const modules = dirname(dirname(binary))
+  for (const name of ['@kubb/cli', 'kubb']) {
+    const manifest = join(modules, name, 'package.json')
+    if (existsSync(manifest)) return (JSON.parse(readFileSync(manifest, 'utf8')) as { version?: string }).version
+  }
+  return undefined
+}
+
+/**
+ * Installs `@kubb/build` at `version` into a folder of its own and returns that folder, which the CLI reads from
+ * `KUBB_BUILD_PATH`. A project then needs no `@kubb/build` devDependency to build in CI.
+ */
+export async function installBuildPackage(version: string, dir = join(process.env.RUNNER_TEMP || tmpdir(), 'kubb-build')): Promise<string> {
+  mkdirSync(dir, { recursive: true })
+  await runCommand('npm', ['install', '--prefix', dir, '--no-audit', '--no-fund', '--no-package-lock', `@kubb/build@${version}`])
+  return dir
 }
 
 /**
@@ -137,9 +171,13 @@ export async function runBuild({
 }): Promise<BuildDetails> {
   const { command, args } = resolveKubbBinary(workingDirectory)
   console.info(`Kubb Studio build: binary=${command}, url=${studioUrl}`)
+  // A local CLI loads `@kubb/build` from the project. When the project has none, install the CLI's version for it.
+  const version = command === 'npx' || hasBuildPackage(workingDirectory) ? undefined : localKubbVersion(command)
+  const buildPath = version ? await installBuildPackage(version) : undefined
   const overrides = packageVersion ? ['--package-version', packageVersion] : bump ? ['--bump', bump] : []
   const stdout = await captureCommand(command, [...args, 'studio', 'build', '--json', '--config', config, '--url', studioUrl, ...overrides], {
     ...process.env,
+    ...(buildPath ? { KUBB_BUILD_PATH: buildPath } : {}),
     KUBB_TOKEN: token,
   })
 
