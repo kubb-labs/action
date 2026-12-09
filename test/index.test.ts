@@ -77,6 +77,7 @@ beforeEach(() => {
   for (const key of Object.keys(outputs)) delete outputs[key]
   inputs.install = 'true'
   inputs.token = 'ci-token'
+  inputs.bump = ''
 })
 
 afterEach(() => {
@@ -167,6 +168,31 @@ describe('run', () => {
     await run()
 
     expect(installDependencies).not.toHaveBeenCalled()
+  })
+
+  it('passes a valid bump input to the build', async () => {
+    inputs.bump = 'minor'
+
+    await run()
+
+    expect(runBuild).toHaveBeenCalledWith(expect.objectContaining({ bump: 'minor' }))
+  })
+
+  it('passes no bump when the bump input is empty', async () => {
+    await run()
+
+    expect(runBuild).toHaveBeenCalledWith(expect.objectContaining({ bump: undefined }))
+  })
+
+  it('refuses any other bump before asking for a key or installing', async () => {
+    inputs.bump = 'prerelease'
+    inputs.token = ''
+
+    await expect(run()).rejects.toThrow('bump must be patch, minor or major, got prerelease')
+    expect(core.getIDToken).not.toHaveBeenCalled()
+    expect(initConfig).not.toHaveBeenCalled()
+    expect(installDependencies).not.toHaveBeenCalled()
+    expect(runBuild).not.toHaveBeenCalled()
   })
 
   it('lets the CLI detect the CI runner identity, instead of passing an id itself', async () => {

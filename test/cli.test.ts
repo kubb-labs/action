@@ -86,38 +86,42 @@ describe('runBuild', () => {
     expect(info).toHaveBeenCalledWith(`Kubb Studio build: binary=${command}, url=https://kubb.studio`)
   })
 
-  it('passes the version and bump overrides to the CLI', async () => {
-    const project = makeProject(true)
-    vi.spyOn(console, 'info').mockImplementation(() => {})
-    vi.mocked(captureCommand).mockResolvedValue(
-      JSON.stringify({
-        id: 'build-1',
-        name: '@acme/api',
-        version: '2.0.0-pr.12',
-        integrity: 'sha512-abc',
-        url: 'https://kubb.studio/packages/demo.tgz',
-        buildIdUrl: 'https://kubb.studio/packages/build-1/build.tgz',
-        expiresAt: '2026-01-08T00:00:00.000Z',
-        runnerUrl: 'https://kubb.studio/runners/brave-otter',
-      }),
-    )
+  describe('version overrides', () => {
+    const base = ['studio', 'build', '--json', '--config', '/repo/kubb.config.ts', '--url', 'https://kubb.studio']
 
-    await runBuild({ workingDirectory: project, config: '/repo/kubb.config.ts', token: 'ci-token', packageVersion: '2.0.0-beta.1', bump: 'minor' })
+    beforeEach(() => {
+      vi.spyOn(console, 'info').mockImplementation(() => {})
+      vi.mocked(captureCommand).mockResolvedValue(
+        JSON.stringify({
+          id: 'build-1',
+          name: '@acme/api',
+          version: '2.0.0-pr.12',
+          integrity: 'sha512-abc',
+          url: 'https://kubb.studio/packages/demo.tgz',
+          buildIdUrl: 'https://kubb.studio/packages/build-1/build.tgz',
+          expiresAt: '2026-01-08T00:00:00.000Z',
+          runnerUrl: 'https://kubb.studio/runners/brave-otter',
+        }),
+      )
+    })
 
-    const [, args] = vi.mocked(captureCommand).mock.calls[0]!
-    expect(args).toEqual([
-      'studio',
-      'build',
-      '--json',
-      '--config',
-      '/repo/kubb.config.ts',
-      '--url',
-      'https://kubb.studio',
-      '--package-version',
-      '2.0.0-beta.1',
-      '--bump',
-      'minor',
-    ])
+    it('passes the package version to the CLI', async () => {
+      await runBuild({ workingDirectory: makeProject(true), config: '/repo/kubb.config.ts', token: 'ci-token', packageVersion: '2.0.0-beta.1' })
+
+      expect(vi.mocked(captureCommand).mock.calls[0]![1]).toEqual([...base, '--package-version', '2.0.0-beta.1'])
+    })
+
+    it('passes the bump to the CLI', async () => {
+      await runBuild({ workingDirectory: makeProject(true), config: '/repo/kubb.config.ts', token: 'ci-token', bump: 'minor' })
+
+      expect(vi.mocked(captureCommand).mock.calls[0]![1]).toEqual([...base, '--bump', 'minor'])
+    })
+
+    it('passes only the package version when both are set, since it takes precedence', async () => {
+      await runBuild({ workingDirectory: makeProject(true), config: '/repo/kubb.config.ts', token: 'ci-token', packageVersion: '2.0.0-beta.1', bump: 'minor' })
+
+      expect(vi.mocked(captureCommand).mock.calls[0]![1]).toEqual([...base, '--package-version', '2.0.0-beta.1'])
+    })
   })
 
   it('passes the changes the CLI reports through untouched', async () => {

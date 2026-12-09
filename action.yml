@@ -25,7 +25,7 @@ inputs:
     default: 'true'
     required: false
   package-version:
-    description: Exact version for the build. It must be new and higher than the last release. Defaults to the version in package.json
+    description: Exact version for the build. It must be new and higher than the last release. When unset, the version comes from `bump`, then package.json, then a patch bump of the last release
     required: false
   bump:
     description: Raise the last release by patch, minor or major when package-version is not set. Refused in a project with date versions

@@ -67,9 +67,13 @@ When a pull request closes, the action deletes its CI runner through Studio's pu
 the `KUBB_STUDIO_URL` host with `api.` in front, such as `https://api.kubb.studio` for `https://kubb.studio` and
 `https://api.dev.kubb.studio` for `https://dev.kubb.studio`.
 
-Kubb Studio names the build's package after the project of the repository. The version comes from
-`package-version`, then `bump`, then `version` in `package.json`, then a patch bump of the last release. A version
-that already exists fails the build. A pull request build gets a prerelease such as `1.0.29-pr.42.186`.
+Kubb Studio names the build's package after the repository's Kubb Studio project. The version comes from
+`package-version`, then `bump`, then `version` in `package.json`, then a patch bump of the last release, or `1.0.0`
+for the first one. A version that already exists, or is not higher than the last release, fails the build. A project
+with date versions ignores `package.json`, takes the next `YYYY.MMDD.N` instead, and refuses `bump`.
+
+A pull request build ignores `package-version` and `bump`, and gets a prerelease of the next release, such as
+`1.0.29-pr.42.186` for build 186 of pull request 42.
 
 ```yaml
 - uses: kubb-labs/action@v0

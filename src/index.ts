@@ -4,9 +4,22 @@ import { delimiter, resolve } from 'node:path'
 import Module from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { initConfig, updateComment, updateFailureComment } from './utils/github.js'
-import { exchangeIdToken, parseFailureDiagnostics, releaseRunner, runBuild, studioUrl } from './utils/cli.js'
+import { type Bump, exchangeIdToken, parseFailureDiagnostics, releaseRunner, runBuild, studioUrl } from './utils/cli.js'
 import { installDependencies } from './utils/install.js'
 import { CommandError } from './utils/process.js'
+
+function isBump(value: string): value is Bump {
+  return value === 'patch' || value === 'minor' || value === 'major'
+}
+
+/** The `bump` input, or undefined when it is empty. Throws for any other value, before the run asks for a key or installs. */
+function bumpInput(): Bump | undefined {
+  const bump = core.getInput('bump')
+  if (!bump) return undefined
+  if (!isBump(bump)) throw new Error(`bump must be patch, minor or major, got ${bump}`)
+
+  return bump
+}
 
 /**
  * The CI key of the run: the `token` input, or without one, a one-hour key Studio gives in exchange for the run's
@@ -43,6 +56,7 @@ export async function run(): Promise<void> {
       .catch((error: unknown) => core.warning(`Could not delete the Kubb Studio runner: ${String(error)}`))
     return
   }
+  const bump = bumpInput()
   process.chdir(resolve(process.cwd(), core.getInput('working-directory') || '.'))
   const config = resolve(process.cwd(), core.getInput('config') || 'kubb.config.ts')
   // `kubb` resolves from the target repository's own node_modules first (see resolveKubbBinary),
@@ -65,7 +79,7 @@ export async function run(): Promise<void> {
         config,
         token: apiKey,
         packageVersion: core.getInput('package-version') || undefined,
-        bump: core.getInput('bump') || undefined,
+        bump,
       }),
     )
   })().catch(async (error: unknown) => {
