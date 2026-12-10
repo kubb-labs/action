@@ -106,8 +106,8 @@ shows what changed in the generated files, each with a collapsed file list:
 When a pull request closes, the action deletes its Studio runner. If that fails, it logs a warning
 and Studio's idle cleanup removes the runner later.
 
-Builds expire after a week, so add a `schedule` trigger if the base branch can go a week
-without a push. When a build fails, the comment shows the error and links the run. See the
+A pull request build expires after seven days. A build of the base branch is a release and does
+not expire. When a build fails, the comment shows the error and links the run. See the
 [Kubb Studio guide](https://kubb.dev/docs/5.x/integrations/studio) and the
 [GitHub Actions guide](https://kubb.dev/docs/5.x/integrations/github-actions).
 
