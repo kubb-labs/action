@@ -59,6 +59,22 @@ describe('downloadBuild', () => {
     await expect(downloadBuild({ token: 'kubb_ci_abc', buildId: 'build-1', directory })).rejects.toThrow('without its name, version, or integrity')
   })
 
+  it.each([
+    ['a version that leaves the directory', { 'x-kubb-package-version': '1.0.0/../../x' }],
+    ['a version that is not semver', { 'x-kubb-package-version': '$(whoami)' }],
+    ['a name that is not an npm name', { 'x-kubb-package-name': '@acme/api;rm' }],
+  ])('refuses %s', async (_label, header) => {
+    fetchMock.mockResolvedValue(new Response(bytes, { headers: { ...headers, ...header } }))
+
+    await expect(downloadBuild({ token: 'kubb_ci_abc', buildId: 'build-1', directory })).rejects.toThrow('invalid name or version')
+  })
+
+  it('accepts a date version', async () => {
+    fetchMock.mockResolvedValue(new Response(bytes, { headers: { ...headers, 'x-kubb-package-version': '2026.1210.3' } }))
+
+    await expect(downloadBuild({ token: 'kubb_ci_abc', buildId: 'build-1', directory })).resolves.toMatchObject({ version: '2026.1210.3' })
+  })
+
   it('refuses a build id that is not one, before any request', async () => {
     await expect(downloadBuild({ token: 'kubb_ci_abc', buildId: '../runners', directory })).rejects.toThrow('build-id must be a Kubb Studio build id')
     expect(fetchMock).not.toHaveBeenCalled()
