@@ -63,8 +63,12 @@ vi.mock('../src/utils/cli.js', async (importOriginal) => ({
   studioUrl: 'https://kubb.studio',
 }))
 
+const downloaded = { tarball: '/tmp/acme-api-1.2.0.tgz', name: '@acme/api', version: '1.2.0', integrity: 'sha512-abc' }
+vi.mock('../src/utils/download.js', () => ({ downloadBuild: vi.fn().mockResolvedValue(downloaded) }))
+
 vi.mock('../src/utils/install.js', () => ({ installDependencies: vi.fn().mockResolvedValue(false) }))
 
+const { downloadBuild } = await import('../src/utils/download.js')
 const { installDependencies } = await import('../src/utils/install.js')
 const { initConfig, updateComment, updateFailureComment } = await import('../src/utils/github.js')
 const { exchangeIdToken, runBuild, releaseRunner } = await import('../src/utils/cli.js')
@@ -78,6 +82,8 @@ beforeEach(() => {
   inputs.install = 'true'
   inputs.token = 'ci-token'
   inputs.bump = ''
+  inputs.mode = ''
+  inputs['build-id'] = ''
 })
 
 afterEach(() => {
@@ -85,6 +91,38 @@ afterEach(() => {
 })
 
 describe('run', () => {
+  describe('download mode', () => {
+    it('fetches the build Studio sent and sets its outputs, without building', async () => {
+      inputs.mode = 'download'
+      inputs['build-id'] = 'build-1'
+      inputs.token = ''
+      payload.pull_request = undefined
+
+      await run()
+
+      expect(downloadBuild).toHaveBeenCalledWith({ token: 'exchanged-token', buildId: 'build-1' })
+      expect(outputs).toEqual({ tarball: downloaded.tarball, 'package-name': '@acme/api', 'package-version': '1.2.0', integrity: 'sha512-abc' })
+      expect(initConfig).not.toHaveBeenCalled()
+      expect(runBuild).not.toHaveBeenCalled()
+    })
+
+    it('asks for the build-id input', async () => {
+      inputs.mode = 'download'
+
+      await expect(run()).rejects.toThrow('Set the build-id input in download mode')
+      expect(downloadBuild).not.toHaveBeenCalled()
+    })
+
+    it('refuses any other mode before asking for a key', async () => {
+      inputs.mode = 'publish'
+      inputs.token = ''
+
+      await expect(run()).rejects.toThrow('mode must be build or download, got publish')
+      expect(core.getIDToken).not.toHaveBeenCalled()
+      expect(runBuild).not.toHaveBeenCalled()
+    })
+  })
+
   it('skips fork pull requests, since their secrets are unavailable', async () => {
     payload.pull_request = { number: 42, head: { repo: { fork: true } } }
 

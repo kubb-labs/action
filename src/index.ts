@@ -5,6 +5,7 @@ import Module from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { initConfig, updateComment, updateFailureComment } from './utils/github.js'
 import { type Bump, exchangeIdToken, parseFailureDiagnostics, releaseRunner, runBuild, studioUrl } from './utils/cli.js'
+import { downloadBuild } from './utils/download.js'
 import { installDependencies } from './utils/install.js'
 import { CommandError } from './utils/process.js'
 
@@ -41,7 +42,33 @@ async function ciToken(): Promise<string> {
   return token
 }
 
+/** The `mode` input: `build` by default. Throws for any other value, before the run asks for a key. */
+function modeInput(): 'build' | 'download' {
+  const mode = core.getInput('mode') || 'build'
+  if (mode !== 'build' && mode !== 'download') throw new Error(`mode must be build or download, got ${mode}`)
+
+  return mode
+}
+
+/**
+ * Download mode: fetch the build Studio sent to this workflow and check it, so the next steps can publish it to npm,
+ * copy it to S3, or open a pull request.
+ */
+async function download(): Promise<void> {
+  const buildId = core.getInput('build-id')
+  if (!buildId) throw new Error('Set the build-id input in download mode, such as build-id: ${{ inputs.build-id }}')
+
+  const build = await downloadBuild({ token: await ciToken(), buildId })
+  core.info(['Build downloaded', `  Package: ${build.name}@${build.version}`, `  Tarball: ${build.tarball}`].join('\n'))
+
+  core.setOutput('tarball', build.tarball)
+  core.setOutput('package-name', build.name)
+  core.setOutput('package-version', build.version)
+  core.setOutput('integrity', build.integrity)
+}
+
 export async function run(): Promise<void> {
+  if (modeInput() === 'download') return download()
   if (context.payload.pull_request?.head?.repo?.fork) {
     core.info('Skipping Kubb build: GitHub gives fork pull requests neither repository secrets nor an ID token.')
     return

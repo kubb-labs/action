@@ -5,6 +5,13 @@ branding:
   icon: package
   color: blue
 inputs:
+  mode:
+    description: build generates and publishes a build. download fetches the build Studio sent to a workflow_dispatch run, checks its integrity, and writes it to RUNNER_TEMP
+    default: build
+    required: false
+  build-id:
+    description: In download mode, the build to fetch, usually the build-id input Kubb Studio gives the workflow_dispatch run
+    required: false
   token:
     description: Kubb Studio CI token. Leave it out to let Kubb Studio identify the repository from the run's ID token, which needs the permission id-token write
     required: false
@@ -33,14 +40,16 @@ inputs:
 outputs:
   build-id:
     description: ID of the generated build
+  tarball:
+    description: In download mode, the absolute path of the downloaded .tgz file
   package-name:
     description: Package name, which Kubb Studio takes from the project
   package-version:
-    description: Generated package version
+    description: Generated or downloaded package version
   tarball-url:
     description: URL of the generated package tarball
   integrity:
-    description: SHA-512 integrity of the generated tarball
+    description: SHA-512 integrity of the generated or downloaded tarball
   runner-url:
     description: Kubb Studio runner URL
   editor-url:

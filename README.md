@@ -106,6 +106,28 @@ shows what changed in the generated files, each with a collapsed file list:
 When a pull request closes, the action deletes its Studio runner. If that fails, it logs a warning
 and Studio's idle cleanup removes the runner later.
 
+## Download a build
+
+With `mode: download`, the action fetches one build from Kubb Studio instead of making one. Use it in the workflow
+Kubb Studio starts after each release, which receives the inputs `build-id`, `version`, and `package-name`:
+
+```yaml
+- uses: kubb-labs/action@v0
+  id: build
+  with:
+    mode: download
+    build-id: ${{ inputs.build-id }}
+- run: npm publish "$TARBALL" --provenance
+  env:
+    TARBALL: ${{ steps.build.outputs.tarball }}
+    NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+```
+
+The action checks the tarball's SHA-512 against the integrity Kubb Studio stored and fails on a mismatch. It writes
+the file to `RUNNER_TEMP` and sets the outputs `tarball`, `package-name`, `package-version`, and `integrity`. The job
+needs `id-token: write`, or a `token`. Kubb Studio's guide has templates that publish to npm, copy to S3, or open a
+pull request.
+
 Builds expire after a week, so add a `schedule` trigger if the base branch can go a week
 without a push. When a build fails, the comment shows the error and links the run. See the
 [Kubb Studio guide](https://kubb.dev/docs/5.x/integrations/studio) and the
