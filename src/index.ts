@@ -5,6 +5,7 @@ import Module from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { initConfig, updateComment, updateFailureComment } from './utils/github.js'
 import { type Bump, exchangeIdToken, parseFailureDiagnostics, releaseRunner, runBuild, studioUrl } from './utils/cli.js'
+import { downloadBuild } from './utils/download.js'
 import { installDependencies } from './utils/install.js'
 import { CommandError } from './utils/process.js'
 
@@ -41,7 +42,35 @@ async function ciToken(): Promise<string> {
   return token
 }
 
+/**
+ * The build Kubb Studio sent this run: the `build-id` input of a `workflow_dispatch` run, which Studio starts after
+ * each release. Undefined for any other run, which builds.
+ */
+function sentBuildId(): string | undefined {
+  if (context.eventName !== 'workflow_dispatch') return undefined
+  const buildId: unknown = context.payload.inputs?.['build-id']
+
+  return typeof buildId === 'string' && buildId ? buildId : undefined
+}
+
+/**
+ * Fetches the build Studio sent and checks it, so the next steps can publish it to npm, copy it to S3, or open a pull
+ * request.
+ */
+async function download(buildId: string): Promise<void> {
+  const build = await downloadBuild({ token: await ciToken(), buildId })
+  core.info(['Build downloaded', `  Package: ${build.name}@${build.version}`, `  Tarball: ${build.tarball}`].join('\n'))
+
+  core.setOutput('build-id', buildId)
+  core.setOutput('tarball', build.tarball)
+  core.setOutput('package-name', build.name)
+  core.setOutput('package-version', build.version)
+  core.setOutput('integrity', build.integrity)
+}
+
 export async function run(): Promise<void> {
+  const buildId = sentBuildId()
+  if (buildId) return download(buildId)
   if (context.payload.pull_request?.head?.repo?.fork) {
     core.info('Skipping Kubb build: GitHub gives fork pull requests neither repository secrets nor an ID token.')
     return

@@ -19,15 +19,25 @@ vi.mock('@actions/core', () => ({
   group: vi.fn(async (_name: string, fn: () => Promise<unknown>) => fn()),
 }))
 
-const payload: { action?: string; pull_request?: { number: number; head?: { repo?: { fork: boolean } } }; repository?: { id: number } } = {
+const payload: {
+  action?: string
+  pull_request?: { number: number; head?: { repo?: { fork: boolean } } }
+  repository?: { id: number }
+  inputs?: Record<string, string>
+} = {
   pull_request: { number: 42 },
   repository: { id: 123456 },
 }
+
+const event = { name: 'pull_request' }
 
 vi.mock('@actions/github', () => ({
   context: {
     get payload() {
       return payload
+    },
+    get eventName() {
+      return event.name
     },
     repo: { owner: 'acme', repo: 'api' },
     issue: { owner: 'acme', repo: 'api', number: 42 },
@@ -63,8 +73,12 @@ vi.mock('../src/utils/cli.js', async (importOriginal) => ({
   studioUrl: 'https://kubb.studio',
 }))
 
+const downloaded = { tarball: '/tmp/acme-api-1.2.0.tgz', name: '@acme/api', version: '1.2.0', integrity: 'sha512-abc' }
+vi.mock('../src/utils/download.js', () => ({ downloadBuild: vi.fn().mockResolvedValue(downloaded) }))
+
 vi.mock('../src/utils/install.js', () => ({ installDependencies: vi.fn().mockResolvedValue(false) }))
 
+const { downloadBuild } = await import('../src/utils/download.js')
 const { installDependencies } = await import('../src/utils/install.js')
 const { initConfig, updateComment, updateFailureComment } = await import('../src/utils/github.js')
 const { exchangeIdToken, runBuild, releaseRunner } = await import('../src/utils/cli.js')
@@ -78,6 +92,8 @@ beforeEach(() => {
   inputs.install = 'true'
   inputs.token = 'ci-token'
   inputs.bump = ''
+  event.name = 'pull_request'
+  payload.inputs = undefined
 })
 
 afterEach(() => {
@@ -85,6 +101,48 @@ afterEach(() => {
 })
 
 describe('run', () => {
+  describe('a run Kubb Studio started', () => {
+    it('downloads the build of its build-id input and sets its outputs, without building', async () => {
+      event.name = 'workflow_dispatch'
+      payload.inputs = { 'build-id': 'build-1', version: '1.2.0', 'package-name': '@acme/api' }
+      payload.pull_request = undefined
+      inputs.token = ''
+
+      await run()
+
+      expect(downloadBuild).toHaveBeenCalledWith({ token: 'exchanged-token', buildId: 'build-1' })
+      expect(outputs).toEqual({
+        'build-id': 'build-1',
+        tarball: downloaded.tarball,
+        'package-name': '@acme/api',
+        'package-version': '1.2.0',
+        integrity: 'sha512-abc',
+      })
+      expect(initConfig).not.toHaveBeenCalled()
+      expect(runBuild).not.toHaveBeenCalled()
+    })
+
+    it('builds on a manual workflow_dispatch run without a build-id', async () => {
+      event.name = 'workflow_dispatch'
+      payload.inputs = {}
+      payload.pull_request = undefined
+
+      await run()
+
+      expect(downloadBuild).not.toHaveBeenCalled()
+      expect(runBuild).toHaveBeenCalled()
+    })
+
+    it('ignores a build-id on any other event', async () => {
+      payload.inputs = { 'build-id': 'build-1' }
+
+      await run()
+
+      expect(downloadBuild).not.toHaveBeenCalled()
+      expect(runBuild).toHaveBeenCalled()
+    })
+  })
+
   it('skips fork pull requests, since their secrets are unavailable', async () => {
     payload.pull_request = { number: 42, head: { repo: { fork: true } } }
 

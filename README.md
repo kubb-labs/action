@@ -111,6 +111,54 @@ without a push. When a build fails, the comment shows the error and links the ru
 [Kubb Studio guide](https://kubb.dev/docs/5.x/integrations/studio) and the
 [GitHub Actions guide](https://kubb.dev/docs/5.x/integrations/github-actions).
 
+## Send release builds to a workflow
+
+Kubb Studio can start this workflow after each release build, when the project has **Send releases to GitHub** on.
+Add the optional inputs below to `workflow_dispatch`. On a run with a `build-id`, the action downloads that build
+instead of making one, and the next steps publish it. A run by hand without one still publishes a release.
+
+```yaml
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+  workflow_dispatch:
+    inputs:
+      build-id:
+        required: false
+      version:
+        required: false
+      package-name:
+        required: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  # The action and npm provenance both prove the run with its ID token.
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: kubb-labs/action@v0
+        id: kubb
+      - if: inputs.build-id != ''
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - if: inputs.build-id != ''
+        run: npm publish "$TARBALL" --provenance
+        env:
+          TARBALL: ${{ steps.kubb.outputs.tarball }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+```
+
+The action fails if the tarball's SHA-512 does not match. It writes the file to `RUNNER_TEMP` and sets the outputs
+`tarball`, `build-id`, `package-name`, `package-version`, and `integrity`. The
+[Kubb Studio guide](https://kubb.dev/docs/5.x/integrations/studio) has templates for npm, S3, and pull requests.
+
 ## Dependencies
 
 `kubb.config.ts` imports its plugins, such as `@kubb/plugin-ts`, so they must be installed. The
