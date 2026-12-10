@@ -2,7 +2,7 @@ import { defineConfig, type UserConfig } from 'tsdown'
 
 const shared: Partial<UserConfig> = {
   deps: {
-    alwaysBundle: ['@actions/core', '@actions/github'],
+    alwaysBundle: ['@actions/core', '@actions/github', 'zod'],
     onlyBundle: false,
   },
   platform: 'node',

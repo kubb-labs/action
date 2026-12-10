@@ -2,13 +2,11 @@ import { hash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import type { Bump } from './inputs.js'
 import { findLockfile } from './install.js'
 import { captureCommand, runCommand } from './process.js'
 
 const hostedStudioUrl = 'https://kubb.studio'
-
-/** How far `--bump` raises the last release. */
-export type Bump = 'patch' | 'minor' | 'major'
 
 function studioUrlOf(env: Record<string, string | undefined>): string {
   return (env.KUBB_STUDIO_URL ?? hostedStudioUrl).replace(/\/$/, '')
@@ -78,17 +76,11 @@ export function parseFailureDiagnostics(stdout: string): Array<BuildDiagnostic> 
 /** The `publish` and `published-url` inputs. */
 export type Publish = { command: string; url: string }
 
-export type BuildDetails = {
+type BuildBase = {
   id: string
   name: string | null
   version: string | null
   integrity: string | null
-  /** Installs the latest build of the package. */
-  url: string
-  /** Installs this version of the package. Absent when the CLI predates it, or the build has no name or version. */
-  versionUrl?: string
-  /** Where the `publish` command put the build. Then `url` is this link, and `versionUrl` is absent. */
-  publishedUrl?: string
   buildIdUrl: string
   expiresAt: string
   runnerUrl: string
@@ -100,6 +92,28 @@ export type BuildDetails = {
   /** Against the pull request's base branch. */
   branchChanges?: BranchBuildChanges
 }
+
+/** A build Kubb Studio stores. */
+type StudioBuild = BuildBase & {
+  /** Installs the latest build of the package. */
+  url: string
+  /** Installs this version of the package. Absent when the CLI predates it, or the build has no name or version. */
+  versionUrl?: string
+  publishedUrl?: undefined
+}
+
+/** A build the `publish` command pushed to your own registry or bucket. Studio records only where it went. */
+type PublishedBuild = BuildBase & {
+  /** The same link as `publishedUrl`. */
+  url: string
+  versionUrl?: undefined
+  publishedUrl: string
+}
+
+export type BuildDetails = StudioBuild | PublishedBuild
+
+/** A build as `kubb studio build --json` prints it: an older CLI sends no `editorUrl`. Distributes over the union. */
+type CliBuild<T> = T extends unknown ? Omit<T, 'editorUrl'> & { editorUrl?: string } : never
 
 /**
  * Where to run `kubb` from: the target repository's own install when it has one, since that is
@@ -207,7 +221,7 @@ export async function runBuild({
     .split(/\r?\n/)
     .find((line) => line.startsWith('{'))
 
-  const build = JSON.parse(json ?? stdout.trim()) as Omit<BuildDetails, 'editorUrl'> & { editorUrl?: string }
+  const build = JSON.parse(json ?? stdout.trim()) as CliBuild<BuildDetails>
   return { ...build, editorUrl: build.editorUrl ?? `${build.runnerUrl.replace(/\/$/, '')}/editor` }
 }
 

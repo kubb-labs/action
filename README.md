@@ -111,11 +111,21 @@ without a push. When a build fails, the comment shows the error and links the ru
 [Kubb Studio guide](https://kubb.dev/docs/5.x/integrations/studio) and the
 [GitHub Actions guide](https://kubb.dev/docs/5.x/integrations/github-actions).
 
+## Where builds go
+
+A build goes to one of two places:
+
+- **Kubb Studio**, the default. Studio stores the package, and you install it from Studio. Studio can also send each
+  release to your workflow, so you [publish it yourself](#send-release-builds-to-a-workflow).
+- **Your own registry or bucket**, with the `publish` and `published-url` inputs. Your command pushes the package to
+  npm, S3, or Google Cloud Storage with your own credentials, and Studio records only
+  [where it went](#publish-to-your-own-registry).
+
 ## Publish to your own registry
 
-Set `publish` and `published-url` to push the build with your own credentials, to npm, S3, or GCS. Kubb Studio
-reserves the version, the command pushes the tarball, and Studio records only the version, integrity, and URL. It
-never sees the credentials. This needs Kubb CLI 5.41 or later.
+Set `publish` to the command that pushes the build, and `published-url` to where it lands. Kubb Studio reserves the
+version and records only the version, integrity, and URL. It never receives the package or your credentials. This
+needs Kubb CLI 5.41.0 or later.
 
 ```yaml
 - uses: kubb-labs/action@v0
@@ -129,8 +139,9 @@ never sees the credentials. This needs Kubb CLI 5.41 or later.
 
 The command runs in a shell with `KUBB_TARBALL`, `KUBB_PACKAGE_NAME`, `KUBB_PACKAGE_VERSION`, and `KUBB_INTEGRITY` in
 its environment. Read values from those variables, not from `${{ }}` expressions, so they are never pasted into the
-command. `{name}` and `{version}` in `published-url` are filled in, and the `published-url` output holds the result.
-The pull-request comment then links to that URL instead of printing an install command.
+command. `{name}` and `{version}` in `published-url` are filled in, and the `published-url` output holds the result,
+in place of `tarball-url` and `tarball-version-url`. The pull-request comment links to that URL instead of printing an
+install command.
 
 ## Send release builds to a workflow
 

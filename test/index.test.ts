@@ -160,17 +160,31 @@ describe('run', () => {
         expect.objectContaining({ publish: { command: 'npm publish "$KUBB_TARBALL"', url: 'https://www.npmjs.com/package/{name}/v/{version}' } }),
       )
       expect(outputs['published-url']).toBe(publishedUrl)
+      expect(outputs['tarball-url']).toBeUndefined()
       expect(outputs['tarball-version-url']).toBeUndefined()
     })
 
     it.each([
-      ['publish', 'npm publish "$KUBB_TARBALL"'],
-      ['published-url', 'https://www.npmjs.com/package/{name}/v/{version}'],
-    ])('refuses %s without the other input, before it builds', async (name, value) => {
-      inputs[name] = value
+      ['publish without published-url', { publish: 'npm publish "$KUBB_TARBALL"' }, 'Set published-url together with publish'],
+      ['published-url without publish', { 'published-url': 'https://www.npmjs.com/package/{name}/v/{version}' }, 'Set publish together with published-url'],
+      [
+        'a published-url Studio cannot record',
+        { publish: 'npm publish "$KUBB_TARBALL"', 'published-url': 'ftp://example.com/api.tgz' },
+        'starts with https://, http://, s3:// or gs://',
+      ],
+    ])('refuses %s, before it builds', async (_, values, message) => {
+      Object.assign(inputs, values)
 
-      await expect(run()).rejects.toThrow('Set publish and published-url together')
+      await expect(run()).rejects.toThrow(message)
       expect(runBuild).not.toHaveBeenCalled()
+    })
+
+    it('sets the Studio install URLs, and no published-url, for a build Studio stores', async () => {
+      await run()
+
+      expect(outputs['tarball-url']).toBe(build.url)
+      expect(outputs['tarball-version-url']).toBe(build.versionUrl)
+      expect(outputs['published-url']).toBeUndefined()
     })
 
     it('leaves publish out and sets no published-url output when both inputs are empty', async () => {
