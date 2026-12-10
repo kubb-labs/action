@@ -126,8 +126,8 @@ export async function run(): Promise<void> {
     [
       'Build published',
       `  Package: ${build.name ?? '(unnamed)'}@${build.version ?? '0.0.0'}`,
-      ...(build.versionUrl ? [`  Version: ${build.versionUrl}`] : []),
-      `  Latest: ${build.url}`,
+      `  Version: ${build.versionUrl ?? build.url}`,
+      ...(build.versionUrl && build.versionUrl !== build.url ? [`  Latest: ${build.url}`] : []),
       `  Runner: ${build.runnerUrl}`,
       `  Expires: ${build.expiresAt}`,
     ].join('\n'),

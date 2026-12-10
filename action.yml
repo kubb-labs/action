@@ -40,7 +40,7 @@ outputs:
   package-version:
     description: Generated or downloaded package version
   tarball-url:
-    description: URL that installs the latest build of the generated package. Unset on a run that downloads a build
+    description: URL that installs the latest release of the generated package, or this version on a pull request preview. Unset on a run that downloads a build
   tarball-version-url:
     description: URL that installs this version of the generated package. Unset on a run that downloads a build, and with a Kubb CLI that does not send it
   integrity:

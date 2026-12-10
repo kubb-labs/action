@@ -183,7 +183,7 @@ test('creates the comment on the first build, with no changes block', async () =
   expect(createIssueComment).toHaveBeenCalledOnce()
   const body = createIssueComment.mock.calls[0]![0].body as string
   expect(body).toContain('# This version\nnpm i https://kubb.studio/packages/@acme/api/-/api-1.0.0.tgz')
-  expect(body).toContain('# Latest build\nnpm i https://kubb.studio/packages/@acme/api.tgz')
+  expect(body).toContain('# Latest release\nnpm i https://kubb.studio/packages/@acme/api.tgz')
   expect(body).toContain('**[Open editor](https://kubb.studio/runners/brave-otter/editor)**')
   expect(body).not.toContain('| Compared to |')
   expect(body).not.toContain('First build')
@@ -195,6 +195,14 @@ test('prints one install command when the CLI sends no version url', async () =>
   const body = createIssueComment.mock.calls[0]![0].body as string
   expect(body).toContain('```bash\nnpm i https://kubb.studio/packages/@acme/api.tgz\n```')
   expect(body).not.toContain('# This version')
+})
+
+test('prints one install command for a preview, whose url is its version url', async () => {
+  await updateComment({ ...build, url: build.versionUrl! }, 'gh-token')
+
+  const body = createIssueComment.mock.calls[0]![0].body as string
+  expect(body).toContain('```bash\nnpm i https://kubb.studio/packages/@acme/api/-/api-1.0.0.tgz\n```')
+  expect(body).not.toContain('# Latest release')
 })
 
 test('reports a first build when Studio sent changes with no base', async () => {
