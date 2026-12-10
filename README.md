@@ -111,6 +111,27 @@ without a push. When a build fails, the comment shows the error and links the ru
 [Kubb Studio guide](https://kubb.dev/docs/5.x/integrations/studio) and the
 [GitHub Actions guide](https://kubb.dev/docs/5.x/integrations/github-actions).
 
+## Publish to your own registry
+
+Set `publish` and `published-url` to push the build with your own credentials, to npm, S3, or GCS. Kubb Studio
+reserves the version, the command pushes the tarball, and Studio records only the version, integrity, and URL. It
+never sees the credentials. This needs Kubb CLI 5.41 or later.
+
+```yaml
+- uses: kubb-labs/action@v0
+  id: kubb
+  with:
+    publish: npm publish "$KUBB_TARBALL" --provenance
+    published-url: https://www.npmjs.com/package/{name}/v/{version}
+  env:
+    NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+```
+
+The command runs in a shell with `KUBB_TARBALL`, `KUBB_PACKAGE_NAME`, `KUBB_PACKAGE_VERSION`, and `KUBB_INTEGRITY` in
+its environment. Read values from those variables, not from `${{ }}` expressions, so they are never pasted into the
+command. `{name}` and `{version}` in `published-url` are filled in, and the `published-url` output holds the result.
+The pull-request comment then links to that URL instead of printing an install command.
+
 ## Send release builds to a workflow
 
 Kubb Studio can start this workflow after each release build, when the project has **Send releases to GitHub** on.

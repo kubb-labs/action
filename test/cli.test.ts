@@ -187,6 +187,13 @@ describe('runBuild', () => {
       expect(vi.mocked(captureCommand).mock.calls[0]![1]).toEqual([...base, '--bump', 'minor'])
     })
 
+    it('passes the publish command and URL as separate arguments', async () => {
+      const publish = { command: 'npm publish "$KUBB_TARBALL"', url: 'https://www.npmjs.com/package/{name}/v/{version}' }
+      await runBuild({ workingDirectory: makeProject(true), config: '/repo/kubb.config.ts', token: 'ci-token', publish })
+
+      expect(vi.mocked(captureCommand).mock.calls[0]![1]).toEqual([...base, '--publish', publish.command, '--published-url', publish.url])
+    })
+
     it('passes only the package version when both are set, since it takes precedence', async () => {
       await runBuild({ workingDirectory: makeProject(true), config: '/repo/kubb.config.ts', token: 'ci-token', packageVersion: '2.0.0-beta.1', bump: 'minor' })
 

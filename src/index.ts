@@ -4,7 +4,7 @@ import { delimiter, resolve } from 'node:path'
 import Module from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { initConfig, updateComment, updateFailureComment } from './utils/github.js'
-import { type Bump, exchangeIdToken, parseFailureDiagnostics, releaseRunner, runBuild, studioUrl } from './utils/cli.js'
+import { type Bump, type Publish, exchangeIdToken, parseFailureDiagnostics, releaseRunner, runBuild, studioUrl } from './utils/cli.js'
 import { downloadBuild } from './utils/download.js'
 import { installDependencies } from './utils/install.js'
 import { CommandError } from './utils/process.js'
@@ -20,6 +20,16 @@ function bumpInput(): Bump | undefined {
   if (!isBump(bump)) throw new Error(`bump must be patch, minor or major, got ${bump}`)
 
   return bump
+}
+
+/** The `publish` and `published-url` inputs, or undefined when both are empty. Throws when only one is set. */
+function publishInput(): Publish | undefined {
+  const command = core.getInput('publish')
+  const url = core.getInput('published-url')
+  if (!command && !url) return undefined
+  if (!command || !url) throw new Error('Set publish and published-url together: Kubb Studio records where the publish command put the build')
+
+  return { command, url }
 }
 
 /**
@@ -86,6 +96,7 @@ export async function run(): Promise<void> {
     return
   }
   const bump = bumpInput()
+  const publish = publishInput()
   process.chdir(resolve(process.cwd(), core.getInput('working-directory') || '.'))
   const config = resolve(process.cwd(), core.getInput('config') || 'kubb.config.ts')
   // `kubb` resolves from the target repository's own node_modules first (see resolveKubbBinary),
@@ -109,6 +120,7 @@ export async function run(): Promise<void> {
         token: apiKey,
         packageVersion: core.getInput('package-version') || undefined,
         bump,
+        publish,
       }),
     )
   })().catch(async (error: unknown) => {
@@ -126,8 +138,9 @@ export async function run(): Promise<void> {
     [
       'Build published',
       `  Package: ${build.name ?? '(unnamed)'}@${build.version ?? '0.0.0'}`,
-      `  Version: ${build.versionUrl ?? build.url}`,
-      ...(build.versionUrl && build.versionUrl !== build.url ? [`  Latest: ${build.url}`] : []),
+      ...(build.publishedUrl
+        ? [`  Published: ${build.publishedUrl}`]
+        : [`  Version: ${build.versionUrl ?? build.url}`, ...(build.versionUrl && build.versionUrl !== build.url ? [`  Latest: ${build.url}`] : [])]),
       `  Runner: ${build.runnerUrl}`,
       `  Expires: ${build.expiresAt}`,
     ].join('\n'),
@@ -138,6 +151,7 @@ export async function run(): Promise<void> {
   core.setOutput('package-version', build.version)
   core.setOutput('tarball-url', build.url)
   if (build.versionUrl) core.setOutput('tarball-version-url', build.versionUrl)
+  if (build.publishedUrl) core.setOutput('published-url', build.publishedUrl)
   core.setOutput('integrity', build.integrity)
   core.setOutput('runner-url', build.runnerUrl)
   core.setOutput('editor-url', build.editorUrl)

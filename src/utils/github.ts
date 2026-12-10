@@ -135,21 +135,25 @@ function commitFooter(owner: string, repo: string): string {
   return `commit <a href="https://github.com/${owner}/${repo}/commit/${sha}"><code>${sha.slice(0, 7)}</code></a>`
 }
 
+/** The install commands of a build Kubb Studio serves. A preview's url is its version URL, so it has no separate latest command. */
+function installLines(build: BuildDetails): Array<string> {
+  if (build.versionUrl && build.versionUrl !== build.url) return ['# This version', `npm i ${build.versionUrl}`, '', '# Latest release', `npm i ${build.url}`]
+
+  return [`npm i ${build.versionUrl ?? build.url}`]
+}
+
 export async function updateComment(build: BuildDetails, token: string): Promise<void> {
   const { owner, repo } = context.repo
   const body = [
     marker,
     `### Kubb build · \`${build.name ?? 'unnamed'}@${build.version ?? '0.0.0'}\``,
     '',
-    '```bash',
-    // A preview's url is its version URL, so it has no separate latest command.
-    ...(build.versionUrl && build.versionUrl !== build.url
-      ? ['# This version', `npm i ${build.versionUrl}`, '', '# Latest release', `npm i ${build.url}`]
-      : [`npm i ${build.versionUrl ?? build.url}`]),
-    '```',
+    ...(build.publishedUrl ? [`Published to ${build.publishedUrl}`] : ['```bash', ...installLines(build), '```']),
     ...renderChanges({ build, owner, repo }),
     '',
-    `**[Download package](${build.versionUrl ?? build.url})** · **[Open editor](${build.editorUrl})**`,
+    build.publishedUrl
+      ? `**[View package](${build.publishedUrl})** · **[Open editor](${build.editorUrl})**`
+      : `**[Download package](${build.versionUrl ?? build.url})** · **[Open editor](${build.editorUrl})**`,
     '',
     `<sub>Expires ${build.expiresAt ? day(build.expiresAt) : 'soon'} · ${commitFooter(owner, repo)}</sub>`,
   ].join('\n')

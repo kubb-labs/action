@@ -75,6 +75,9 @@ export function parseFailureDiagnostics(stdout: string): Array<BuildDiagnostic> 
   }
 }
 
+/** The `publish` and `published-url` inputs. */
+export type Publish = { command: string; url: string }
+
 export type BuildDetails = {
   id: string
   name: string | null
@@ -84,6 +87,8 @@ export type BuildDetails = {
   url: string
   /** Installs this version of the package. Absent when the CLI predates it, or the build has no name or version. */
   versionUrl?: string
+  /** Where the `publish` command put the build. Then `url` is this link, and `versionUrl` is absent. */
+  publishedUrl?: string
   buildIdUrl: string
   expiresAt: string
   runnerUrl: string
@@ -172,6 +177,7 @@ export async function runBuild({
   token,
   packageVersion,
   bump,
+  publish,
 }: {
   workingDirectory: string
   config: string
@@ -180,6 +186,8 @@ export async function runBuild({
   packageVersion?: string
   /** Raises the last release when `packageVersion` is unset. */
   bump?: Bump
+  /** Publishes the build with the caller's own credentials. The CLI runs `command` and reports `url` to Studio. */
+  publish?: Publish
 }): Promise<BuildDetails> {
   const { command, args } = resolveKubbBinary(workingDirectory)
   console.info(`Kubb Studio build: binary=${command}, url=${studioUrl}`)
@@ -187,7 +195,8 @@ export async function runBuild({
   const version = command === 'npx' || hasBuildPackage(workingDirectory) ? undefined : localKubbVersion(command)
   const buildPath = version ? await installBuildPackage(version) : undefined
   const overrides = packageVersion ? ['--package-version', packageVersion] : bump ? ['--bump', bump] : []
-  const stdout = await captureCommand(command, [...args, 'studio', 'build', '--json', '--config', config, '--url', studioUrl, ...overrides], {
+  const publishArgs = publish ? ['--publish', publish.command, '--published-url', publish.url] : []
+  const stdout = await captureCommand(command, [...args, 'studio', 'build', '--json', '--config', config, '--url', studioUrl, ...overrides, ...publishArgs], {
     ...process.env,
     ...(buildPath ? { KUBB_BUILD_PATH: buildPath } : {}),
     KUBB_TOKEN: token,

@@ -205,6 +205,17 @@ test('prints one install command for a preview, whose url is its version url', a
   expect(body).not.toContain('# Latest release')
 })
 
+test('links where the publish command put the build, with no install command', async () => {
+  const publishedUrl = 'https://www.npmjs.com/package/@acme/api/v/1.0.0'
+  await updateComment({ ...build, url: publishedUrl, versionUrl: undefined, publishedUrl }, 'gh-token')
+
+  const body = createIssueComment.mock.calls[0]![0].body as string
+  expect(body).toContain(`Published to ${publishedUrl}`)
+  expect(body).toContain(`**[View package](${publishedUrl})**`)
+  expect(body).not.toContain('npm i')
+  expect(body).not.toContain('Download package')
+})
+
 test('reports a first build when Studio sent changes with no base', async () => {
   await updateComment({ ...build, changes: { base: null, added: ['pet.ts', 'user.ts'], modified: [], deleted: [] } }, 'gh-token')
 

@@ -93,6 +93,8 @@ beforeEach(() => {
   inputs.install = 'true'
   inputs.token = 'ci-token'
   inputs.bump = ''
+  inputs.publish = ''
+  inputs['published-url'] = ''
   event.name = 'pull_request'
   payload.inputs = undefined
 })
@@ -141,6 +143,41 @@ describe('run', () => {
 
       expect(downloadBuild).not.toHaveBeenCalled()
       expect(runBuild).toHaveBeenCalled()
+    })
+  })
+
+  describe('publish', () => {
+    const publishedUrl = 'https://www.npmjs.com/package/@acme/api/v/1.0.0'
+
+    it('passes the publish inputs to the build and sets the published-url output', async () => {
+      inputs.publish = 'npm publish "$KUBB_TARBALL"'
+      inputs['published-url'] = 'https://www.npmjs.com/package/{name}/v/{version}'
+      vi.mocked(runBuild).mockResolvedValueOnce({ ...build, url: publishedUrl, versionUrl: undefined, publishedUrl })
+
+      await run()
+
+      expect(runBuild).toHaveBeenCalledWith(
+        expect.objectContaining({ publish: { command: 'npm publish "$KUBB_TARBALL"', url: 'https://www.npmjs.com/package/{name}/v/{version}' } }),
+      )
+      expect(outputs['published-url']).toBe(publishedUrl)
+      expect(outputs['tarball-version-url']).toBeUndefined()
+    })
+
+    it.each([
+      ['publish', 'npm publish "$KUBB_TARBALL"'],
+      ['published-url', 'https://www.npmjs.com/package/{name}/v/{version}'],
+    ])('refuses %s without the other input, before it builds', async (name, value) => {
+      inputs[name] = value
+
+      await expect(run()).rejects.toThrow('Set publish and published-url together')
+      expect(runBuild).not.toHaveBeenCalled()
+    })
+
+    it('leaves publish out and sets no published-url output when both inputs are empty', async () => {
+      await run()
+
+      expect(runBuild).toHaveBeenCalledWith(expect.objectContaining({ publish: undefined }))
+      expect(outputs['published-url']).toBeUndefined()
     })
   })
 

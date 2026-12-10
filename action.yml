@@ -30,6 +30,12 @@ inputs:
   bump:
     description: Raise the last release by patch, minor or major when package-version is not set. Refused in a project with date versions
     required: false
+  publish:
+    description: Command that publishes the build with your own credentials, such as `npm publish "$KUBB_TARBALL"`. It gets KUBB_TARBALL, KUBB_PACKAGE_NAME, KUBB_PACKAGE_VERSION and KUBB_INTEGRITY in its environment. Kubb Studio records only the version, integrity and published-url. Needs published-url and Kubb CLI 5.41 or later
+    required: false
+  published-url:
+    description: Where the published build lives, such as `https://www.npmjs.com/package/{name}/v/{version}`. `{name}` and `{version}` are filled in. Needs publish
+    required: false
 outputs:
   build-id:
     description: ID of the generated or downloaded build
@@ -43,6 +49,8 @@ outputs:
     description: URL that installs the latest release of the generated package, or this version on a pull request preview. Unset on a run that downloads a build
   tarball-version-url:
     description: URL that installs this version of the generated package. Unset on a run that downloads a build, and with a Kubb CLI that does not send it
+  published-url:
+    description: Where the publish command put this build. Set only when the publish input is set
   integrity:
     description: SHA-512 integrity of the generated or downloaded tarball
   runner-url:
