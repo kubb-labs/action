@@ -156,8 +156,9 @@ jobs:
 ```
 
 The action fails if the tarball's SHA-512 does not match. It writes the file to `RUNNER_TEMP` and sets the outputs
-`tarball`, `build-id`, `package-name`, `package-version`, and `integrity`. The
-[Kubb Studio guide](https://kubb.dev/docs/5.x/integrations/studio) has templates for npm, S3, and pull requests.
+`tarball`, `build-id`, `package-name`, `package-version`, and `integrity`.
+[Download release builds](https://kubb.dev/docs/5.x/integrations/github-actions#download-release-builds) has templates for npm,
+S3, and pull requests.
 
 ## Dependencies
 
