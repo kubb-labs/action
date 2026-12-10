@@ -161,7 +161,8 @@ const build = {
   name: '@acme/api',
   version: '1.0.0',
   integrity: 'sha512-abc',
-  url: 'https://kubb.studio/packages/brave-otter/%40acme%2Fapi.tgz',
+  url: 'https://kubb.studio/packages/@acme/api.tgz',
+  versionUrl: 'https://kubb.studio/packages/@acme/api/-/api-1.0.0.tgz',
   buildIdUrl: 'https://kubb.studio/packages/build-1/build.tgz',
   expiresAt: '2026-01-08T00:00:00.000Z',
   runnerUrl: 'https://kubb.studio/runners/brave-otter',
@@ -181,10 +182,27 @@ test('creates the comment on the first build, with no changes block', async () =
 
   expect(createIssueComment).toHaveBeenCalledOnce()
   const body = createIssueComment.mock.calls[0]![0].body as string
-  expect(body).toContain('npm i https://kubb.studio/packages/brave-otter/%40acme%2Fapi.tgz')
+  expect(body).toContain('# This version\nnpm i https://kubb.studio/packages/@acme/api/-/api-1.0.0.tgz')
+  expect(body).toContain('# Latest release\nnpm i https://kubb.studio/packages/@acme/api.tgz')
   expect(body).toContain('**[Open editor](https://kubb.studio/runners/brave-otter/editor)**')
   expect(body).not.toContain('| Compared to |')
   expect(body).not.toContain('First build')
+})
+
+test('prints one install command when the CLI sends no version url', async () => {
+  await updateComment({ ...build, versionUrl: undefined }, 'gh-token')
+
+  const body = createIssueComment.mock.calls[0]![0].body as string
+  expect(body).toContain('```bash\nnpm i https://kubb.studio/packages/@acme/api.tgz\n```')
+  expect(body).not.toContain('# This version')
+})
+
+test('prints one install command for a preview, whose url is its version url', async () => {
+  await updateComment({ ...build, url: build.versionUrl! }, 'gh-token')
+
+  const body = createIssueComment.mock.calls[0]![0].body as string
+  expect(body).toContain('```bash\nnpm i https://kubb.studio/packages/@acme/api/-/api-1.0.0.tgz\n```')
+  expect(body).not.toContain('# Latest release')
 })
 
 test('reports a first build when Studio sent changes with no base', async () => {
@@ -229,7 +247,7 @@ test('reports no changes without a file list when nothing changed', async () => 
   const body = createIssueComment.mock.calls[0]![0].body as string
   expect(body).toContain('| Previous build at 2026-01-01 | No changes |')
   expect(body).toContain('Expires 2026-01-08 ·')
-  expect(body).toContain('**[Download package](https://kubb.studio/packages/brave-otter/%40acme%2Fapi.tgz)**')
+  expect(body).toContain('**[Download package](https://kubb.studio/packages/@acme/api/-/api-1.0.0.tgz)**')
   expect(body).not.toContain('<details>')
 })
 

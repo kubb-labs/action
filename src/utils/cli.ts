@@ -80,7 +80,10 @@ export type BuildDetails = {
   name: string | null
   version: string | null
   integrity: string | null
+  /** Installs the latest build of the package. */
   url: string
+  /** Installs this version of the package. Absent when the CLI predates it, or the build has no name or version. */
+  versionUrl?: string
   buildIdUrl: string
   expiresAt: string
   runnerUrl: string
