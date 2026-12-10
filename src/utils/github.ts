@@ -142,11 +142,12 @@ export async function updateComment(build: BuildDetails, token: string): Promise
     `### Kubb build · \`${build.name ?? 'unnamed'}@${build.version ?? '0.0.0'}\``,
     '',
     '```bash',
+    ...(build.versionUrl ? ['# This version', `npm i ${build.versionUrl}`, '', '# Latest build'] : []),
     `npm i ${build.url}`,
     '```',
     ...renderChanges({ build, owner, repo }),
     '',
-    `**[Download package](${build.url})** · **[Open editor](${build.editorUrl})**`,
+    `**[Download package](${build.versionUrl ?? build.url})** · **[Open editor](${build.editorUrl})**`,
     '',
     `<sub>Expires ${build.expiresAt ? day(build.expiresAt) : 'soon'} · ${commitFooter(owner, repo)}</sub>`,
   ].join('\n')

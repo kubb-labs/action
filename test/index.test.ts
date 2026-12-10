@@ -58,7 +58,8 @@ const build = {
   name: '@acme/api',
   version: '1.0.0',
   integrity: 'sha512-abc',
-  url: 'https://kubb.studio/packages/brave-otter/%40acme%2Fapi.tgz',
+  url: 'https://kubb.studio/packages/@acme/api.tgz',
+  versionUrl: 'https://kubb.studio/packages/@acme/api/-/api-1.0.0.tgz',
   buildIdUrl: 'https://kubb.studio/packages/build-1/build.tgz',
   expiresAt: '2026-01-08T00:00:00.000Z',
   runnerUrl: 'https://kubb.studio/runners/brave-otter',
@@ -264,6 +265,7 @@ describe('run', () => {
     await run()
 
     expect(outputs['tarball-url']).toBe(build.url)
+    expect(outputs['tarball-version-url']).toBe(build.versionUrl)
     expect(outputs['runner-url']).toBe(build.runnerUrl)
     expect(outputs['editor-url']).toBe(build.editorUrl)
     expect(outputs['files-added']).toBe('0')

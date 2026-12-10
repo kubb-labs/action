@@ -126,7 +126,8 @@ export async function run(): Promise<void> {
     [
       'Build published',
       `  Package: ${build.name ?? '(unnamed)'}@${build.version ?? '0.0.0'}`,
-      `  Tarball: ${build.url}`,
+      ...(build.versionUrl ? [`  Version: ${build.versionUrl}`] : []),
+      `  Latest: ${build.url}`,
       `  Runner: ${build.runnerUrl}`,
       `  Expires: ${build.expiresAt}`,
     ].join('\n'),
@@ -136,6 +137,7 @@ export async function run(): Promise<void> {
   core.setOutput('package-name', build.name)
   core.setOutput('package-version', build.version)
   core.setOutput('tarball-url', build.url)
+  if (build.versionUrl) core.setOutput('tarball-version-url', build.versionUrl)
   core.setOutput('integrity', build.integrity)
   core.setOutput('runner-url', build.runnerUrl)
   core.setOutput('editor-url', build.editorUrl)
