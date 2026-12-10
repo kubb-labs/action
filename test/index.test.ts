@@ -19,15 +19,25 @@ vi.mock('@actions/core', () => ({
   group: vi.fn(async (_name: string, fn: () => Promise<unknown>) => fn()),
 }))
 
-const payload: { action?: string; pull_request?: { number: number; head?: { repo?: { fork: boolean } } }; repository?: { id: number } } = {
+const payload: {
+  action?: string
+  pull_request?: { number: number; head?: { repo?: { fork: boolean } } }
+  repository?: { id: number }
+  inputs?: Record<string, string>
+} = {
   pull_request: { number: 42 },
   repository: { id: 123456 },
 }
+
+const event = { name: 'pull_request' }
 
 vi.mock('@actions/github', () => ({
   context: {
     get payload() {
       return payload
+    },
+    get eventName() {
+      return event.name
     },
     repo: { owner: 'acme', repo: 'api' },
     issue: { owner: 'acme', repo: 'api', number: 42 },
@@ -82,8 +92,8 @@ beforeEach(() => {
   inputs.install = 'true'
   inputs.token = 'ci-token'
   inputs.bump = ''
-  inputs.mode = ''
-  inputs['build-id'] = ''
+  event.name = 'pull_request'
+  payload.inputs = undefined
 })
 
 afterEach(() => {
@@ -91,35 +101,45 @@ afterEach(() => {
 })
 
 describe('run', () => {
-  describe('download mode', () => {
-    it('fetches the build Studio sent and sets its outputs, without building', async () => {
-      inputs.mode = 'download'
-      inputs['build-id'] = 'build-1'
-      inputs.token = ''
+  describe('a run Kubb Studio started', () => {
+    it('downloads the build of its build-id input and sets its outputs, without building', async () => {
+      event.name = 'workflow_dispatch'
+      payload.inputs = { 'build-id': 'build-1', version: '1.2.0', 'package-name': '@acme/api' }
       payload.pull_request = undefined
+      inputs.token = ''
 
       await run()
 
       expect(downloadBuild).toHaveBeenCalledWith({ token: 'exchanged-token', buildId: 'build-1' })
-      expect(outputs).toEqual({ tarball: downloaded.tarball, 'package-name': '@acme/api', 'package-version': '1.2.0', integrity: 'sha512-abc' })
+      expect(outputs).toEqual({
+        'build-id': 'build-1',
+        tarball: downloaded.tarball,
+        'package-name': '@acme/api',
+        'package-version': '1.2.0',
+        integrity: 'sha512-abc',
+      })
       expect(initConfig).not.toHaveBeenCalled()
       expect(runBuild).not.toHaveBeenCalled()
     })
 
-    it('asks for the build-id input', async () => {
-      inputs.mode = 'download'
+    it('builds on a manual workflow_dispatch run without a build-id', async () => {
+      event.name = 'workflow_dispatch'
+      payload.inputs = {}
+      payload.pull_request = undefined
 
-      await expect(run()).rejects.toThrow('Set the build-id input in download mode')
+      await run()
+
       expect(downloadBuild).not.toHaveBeenCalled()
+      expect(runBuild).toHaveBeenCalled()
     })
 
-    it('refuses any other mode before asking for a key', async () => {
-      inputs.mode = 'publish'
-      inputs.token = ''
+    it('ignores a build-id on any other event', async () => {
+      payload.inputs = { 'build-id': 'build-1' }
 
-      await expect(run()).rejects.toThrow('mode must be build or download, got publish')
-      expect(core.getIDToken).not.toHaveBeenCalled()
-      expect(runBuild).not.toHaveBeenCalled()
+      await run()
+
+      expect(downloadBuild).not.toHaveBeenCalled()
+      expect(runBuild).toHaveBeenCalled()
     })
   })
 

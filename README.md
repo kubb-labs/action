@@ -106,27 +106,45 @@ shows what changed in the generated files, each with a collapsed file list:
 When a pull request closes, the action deletes its Studio runner. If that fails, it logs a warning
 and Studio's idle cleanup removes the runner later.
 
-## Download a build
+## Send release builds to a workflow
 
-With `mode: download`, the action fetches one build from Kubb Studio instead of making one. Use it in the workflow
-Kubb Studio starts after each release, which receives the inputs `build-id`, `version`, and `package-name`:
+Kubb Studio can start this workflow after each release build, when **Send releases to GitHub** is on for the project.
+Add a `workflow_dispatch` trigger with the inputs Studio sends. On that run the action sees the `build-id` input and
+downloads the build instead of making one, so the steps after it can publish it:
 
 ```yaml
-- uses: kubb-labs/action@v0
-  id: build
-  with:
-    mode: download
-    build-id: ${{ inputs.build-id }}
-- run: npm publish "$TARBALL" --provenance
-  env:
-    TARBALL: ${{ steps.build.outputs.tarball }}
-    NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      build-id:
+        required: true
+      version:
+        required: true
+      package-name:
+        required: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: kubb-labs/action@v0
+        id: kubb
+      - if: github.event_name == 'workflow_dispatch'
+        run: npm publish "$TARBALL" --provenance
+        env:
+          TARBALL: ${{ steps.kubb.outputs.tarball }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 ```
 
 The action checks the tarball's SHA-512 against the integrity Kubb Studio stored and fails on a mismatch. It writes
-the file to `RUNNER_TEMP` and sets the outputs `tarball`, `package-name`, `package-version`, and `integrity`. The job
-needs `id-token: write`, or a `token`. Kubb Studio's guide has templates that publish to npm, copy to S3, or open a
-pull request.
+the file to `RUNNER_TEMP` and sets the outputs `build-id`, `tarball`, `package-name`, `package-version`, and
+`integrity`. A `workflow_dispatch` run without a `build-id` input builds as usual. Kubb Studio's guide has templates
+that publish to npm, copy to S3, or open a pull request.
 
 Builds expire after a week, so add a `schedule` trigger if the base branch can go a week
 without a push. When a build fails, the comment shows the error and links the run. See the

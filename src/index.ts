@@ -42,25 +42,26 @@ async function ciToken(): Promise<string> {
   return token
 }
 
-/** The `mode` input: `build` by default. Throws for any other value, before the run asks for a key. */
-function modeInput(): 'build' | 'download' {
-  const mode = core.getInput('mode') || 'build'
-  if (mode !== 'build' && mode !== 'download') throw new Error(`mode must be build or download, got ${mode}`)
+/**
+ * The build Kubb Studio sent this run: the `build-id` input of a `workflow_dispatch` run, which Studio starts after
+ * each release. Undefined for any other run, which builds.
+ */
+function sentBuildId(): string | undefined {
+  if (context.eventName !== 'workflow_dispatch') return undefined
+  const buildId: unknown = context.payload.inputs?.['build-id']
 
-  return mode
+  return typeof buildId === 'string' && buildId ? buildId : undefined
 }
 
 /**
- * Download mode: fetch the build Studio sent to this workflow and check it, so the next steps can publish it to npm,
- * copy it to S3, or open a pull request.
+ * Fetches the build Studio sent and checks it, so the next steps can publish it to npm, copy it to S3, or open a pull
+ * request.
  */
-async function download(): Promise<void> {
-  const buildId = core.getInput('build-id')
-  if (!buildId) throw new Error('Set the build-id input in download mode, such as build-id: ${{ inputs.build-id }}')
-
+async function download(buildId: string): Promise<void> {
   const build = await downloadBuild({ token: await ciToken(), buildId })
   core.info(['Build downloaded', `  Package: ${build.name}@${build.version}`, `  Tarball: ${build.tarball}`].join('\n'))
 
+  core.setOutput('build-id', buildId)
   core.setOutput('tarball', build.tarball)
   core.setOutput('package-name', build.name)
   core.setOutput('package-version', build.version)
@@ -68,7 +69,8 @@ async function download(): Promise<void> {
 }
 
 export async function run(): Promise<void> {
-  if (modeInput() === 'download') return download()
+  const buildId = sentBuildId()
+  if (buildId) return download(buildId)
   if (context.payload.pull_request?.head?.repo?.fork) {
     core.info('Skipping Kubb build: GitHub gives fork pull requests neither repository secrets nor an ID token.')
     return
