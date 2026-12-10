@@ -113,10 +113,9 @@ without a push. When a build fails, the comment shows the error and links the ru
 
 ## Send release builds to a workflow
 
-Kubb Studio can start this workflow after each release build, when **Send releases to GitHub** is on for the project.
-Give its `workflow_dispatch` trigger the optional inputs Studio sends. On that run the action sees the `build-id`
-input and downloads the build instead of making one, so the steps after it can publish it. A run by hand without a
-`build-id` still publishes a release.
+Kubb Studio can start this workflow after each release build, when the project has **Send releases to GitHub** on.
+Add the optional inputs below to `workflow_dispatch`. On a run with a `build-id`, the action downloads that build
+instead of making one, and the next steps publish it. A run by hand without one still publishes a release.
 
 ```yaml
 on:
@@ -156,11 +155,9 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 ```
 
-The action checks the tarball's SHA-512 against the integrity Kubb Studio stored and fails on a mismatch. It also
-refuses a package name or version that is not an npm name and a semver version. It writes the file to `RUNNER_TEMP`
-and sets the outputs `build-id`, `tarball`, `package-name`, `package-version`, and `integrity`. The
-[Kubb Studio guide](https://kubb.dev/docs/5.x/integrations/studio) has templates that publish to npm, copy to S3, or
-open a pull request.
+The action fails if the tarball's SHA-512 does not match. It writes the file to `RUNNER_TEMP` and sets the outputs
+`tarball`, `build-id`, `package-name`, `package-version`, and `integrity`. The
+[Kubb Studio guide](https://kubb.dev/docs/5.x/integrations/studio) has templates for npm, S3, and pull requests.
 
 ## Dependencies
 
