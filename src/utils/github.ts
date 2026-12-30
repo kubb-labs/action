@@ -1,8 +1,6 @@
-import * as core from '@actions/core'
 import { context, getOctokit } from '@actions/github'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+import { existsSync, mkdirSync, renameSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 import { runCommand } from './process.js'
 import type { FileStatus, BuildChanges, BuildDetails, BuildDiagnostic } from './cli.js'
 
@@ -232,31 +230,16 @@ export async function updateFailureComment(message: string, token: string, diagn
 }
 
 /**
- * Pathspecs, relative to the working directory, that keep what `kubb init` generated out of the initialization
- * commit: `kubb-lock.json` in `configDirectory` and the files it lists, whose paths are relative to that directory.
- * Builds publish generated files to Kubb Studio and never commit them. Empty when `kubb init` wrote no lockfile.
+ * The folder `kubb init` generates into, relative to the config.
  */
-function generatedFileExcludes(configDirectory: string): Array<string> {
-  const lockfilePath = resolve(configDirectory, 'kubb-lock.json')
-  if (!existsSync(lockfilePath)) return []
-  const files = ((): Array<string> => {
-    try {
-      const lockfile: unknown = JSON.parse(readFileSync(lockfilePath, 'utf8'))
-      const entries = typeof lockfile === 'object' && lockfile !== null && 'files' in lockfile ? lockfile.files : undefined
+const INIT_OUTPUT = 'src/gen'
 
-      return typeof entries === 'object' && entries !== null && !Array.isArray(entries) ? Object.keys(entries) : []
-    } catch {
-      core.warning('Could not read kubb-lock.json, so the init pull request may include generated files.')
-      return []
-    }
-  })()
-
-  // `git add -- .` covers the working directory only, and git refuses a pathspec outside the repository, so paths above the working directory are dropped.
-  return [lockfilePath, ...files.map((file) => resolve(configDirectory, file))]
-    .map((file) => relative(process.cwd(), file).split(sep).join('/'))
-    .filter((file) => file && file !== '..' && !file.startsWith('../'))
-    .map((file) => `:(exclude,literal)${file}`)
-}
+/**
+ * What `git add` stages for the initialization commit. Builds publish generated files to Kubb Studio and never commit them,
+ * so the output folder stays out, and so does the `kubb-lock.json` that Kubb 5 writes. `kubb init` also installs into
+ * node_modules, which a repository without a .gitignore would commit.
+ */
+const INIT_PATHSPECS = ['.', ':(exclude,glob)**/node_modules/**', `:(exclude,glob)**/${INIT_OUTPUT}/**`, ':(exclude,glob)**/kubb-lock.json']
 
 export async function initConfig(token: string, config = 'kubb.config.ts'): Promise<boolean> {
   const workingDirectory = process.cwd()
@@ -279,7 +262,7 @@ export async function initConfig(token: string, config = 'kubb.config.ts'): Prom
   // The config it wrote is still worth a pull request, so only a run that wrote none fails here.
   let firstRunFailed = false
   try {
-    await runCommand('npx', ['kubb', 'init', '--yes']).catch((error: unknown) => {
+    await runCommand('npx', ['kubb', 'init', '--yes', '--output', `./${INIT_OUTPUT}`]).catch((error: unknown) => {
       if (!existsSync(resolve(configDirectory, 'kubb.config.ts'))) throw error
       firstRunFailed = true
     })
@@ -289,11 +272,7 @@ export async function initConfig(token: string, config = 'kubb.config.ts'): Prom
   }
   await runCommand('git', ['config', 'user.name', 'github-actions[bot]'])
   await runCommand('git', ['config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com'])
-  // `kubb init` installs into node_modules, which a repository without a .gitignore would commit.
-  // Through a file outside the checkout: one pathspec per generated file can outgrow the command-line limit, which is about 32,000 characters on Windows.
-  const pathspecFile = join(process.env.RUNNER_TEMP || tmpdir(), `kubb-init-pathspec-${context.runId}`)
-  writeFileSync(pathspecFile, ['.', ':(exclude,glob)**/node_modules/**', ...generatedFileExcludes(configDirectory)].join('\0'))
-  await runCommand('git', ['add', '-A', `--pathspec-from-file=${pathspecFile}`, '--pathspec-file-nul'])
+  await runCommand('git', ['add', '-A', '--', ...INIT_PATHSPECS])
   await runCommand('git', ['commit', '-m', 'chore: initialize Kubb'])
   await runCommand('git', ['push', '--set-upstream', 'origin', branch])
   if (!github) return true
