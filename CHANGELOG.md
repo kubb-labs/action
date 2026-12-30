@@ -1,5 +1,11 @@
 # @kubb-labs/action
 
+## 0.14.1
+
+### Patch Changes
+
+- d813bcd: The init pull request no longer needs `kubb-lock.json` to leave out the generated files, so it works with Kubb 6, which does not write that file. The action now runs `kubb init --yes --output ./src/gen` and leaves out `src/gen`.
+
 ## 0.14.0
 
 ### Minor Changes
