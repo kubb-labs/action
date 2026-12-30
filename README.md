@@ -91,7 +91,7 @@ The init pull request sets `input` to the first `openapi*` or `swagger*` file in
 add the file or change `input` before you merge.
 
 The init pull request adds the Kubb config, `package.json` and the package manager's lockfile. It leaves out
-`kubb-lock.json` and the generated files. Builds never commit generated files: each build publishes them to Kubb Studio.
+the generated files in `src/gen`. Builds never commit generated files: each build publishes them to Kubb Studio.
 
 The pull-request comment links to the generated package and its read-only Studio editor, so reviewers
 can inspect files, comment on lines, and preview `docs.html` after the runner exits. The `editor-url`
