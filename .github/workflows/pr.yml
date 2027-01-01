@@ -28,7 +28,7 @@ jobs:
           # Uploading a report instead needs a write token.
           advanced-security: false
           annotations: true
-      - uses: kubb-labs/config/.github/setup@b030417a91450b224153c9920c4e87ac9873827c
+      - uses: kubb-labs/config/.github/setup@bfaca5fba7c54438621ecc8c375afd4479c25cdb
         with:
           node-version: 24
       - run: pnpm run format
@@ -73,7 +73,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: kubb-labs/config/.github/setup@b030417a91450b224153c9920c4e87ac9873827c
+      - uses: kubb-labs/config/.github/setup@bfaca5fba7c54438621ecc8c375afd4479c25cdb
         with:
           node-version: 24
       - uses: preactjs/compressed-size-action@f322c295dde06a1cb7ccaef105732dd8a726d1d9 # 2.10.0
