@@ -13,6 +13,9 @@ on:
 
 permissions: {}
 
+# No cache at all. Caches are not signed, so a poisoned one would run with the write token of this workflow.
+cache-mode: none
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
@@ -20,12 +23,13 @@ concurrency:
 jobs:
   version:
     name: Version packages
-    if: github.repository_owner == 'kubb-labs'
+    # `workflow_dispatch` can start from any ref, so the job only runs on the release branch.
+    if: github.repository_owner == 'kubb-labs' && github.ref_name == 'main'
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     permissions:
       contents: write
       pull-requests: write
-      issues: write
     outputs:
       release: ${{ steps.release.outputs.release }}
     steps:
@@ -33,7 +37,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: kubb-labs/config/.github/setup@581bb7927752df62f5fd1d392414116b790c63e9 # main
+      - uses: kubb-labs/config/.github/setup@bfaca5fba7c54438621ecc8c375afd4479c25cdb
         with:
           node-version: 24
           cache: 'false'
@@ -62,21 +66,19 @@ jobs:
           echo 'release=true' >> "$GITHUB_OUTPUT"
 
   tag:
-    name: Build and tag release
+    name: Tag release
     needs: [version]
     if: github.repository_owner == 'kubb-labs' && needs.version.outputs.release == 'true'
+    timeout-minutes: 5
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    # Installs nothing, so no dependency runs next to the token that git keeps for the push.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: true
-      - uses: kubb-labs/config/.github/setup@581bb7927752df62f5fd1d392414116b790c63e9 # main
-        with:
-          node-version: 24
-          cache: 'false'
       - name: Tag the version
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
